@@ -6,6 +6,7 @@ import { createCoati, animateCoati, createFruit, createRifle, muzzleFlash } from
 import { shootingRange } from './range.js';
 import { sfx } from './sfx.js';
 import { SCENES2, CONVOS2, BEATS2, ITEMS2 } from './story2.js';
+import { MAX_CONVOS, EP_CONVOS, MAX_USE, EP_USE } from './maxthread.js';
 import { reorder } from './revised.js';
 
 // ================================================================ items
@@ -1453,7 +1454,8 @@ const pickLine = (a) => a[Math.floor(Math.random() * a.length)];
 
 // Which conversation a "use" spot opens.
 export const USE_CONVOS = { ticket: 'ticket', ledger: 'ledger', plan_board: 'launder', counter: 'counter', chemicals: 'chemicals', 'ledger:desk': 'empireLedger' };
-Object.assign(CONVOS, CONVOS2);
+Object.assign(CONVOS, CONVOS2, MAX_CONVOS, EP_CONVOS);
+Object.assign(USE_CONVOS, MAX_USE, EP_USE);
 Object.assign(SCENES, SCENES2);
 
 // ================================================================ beats

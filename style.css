@@ -322,3 +322,60 @@ body.memory #game canvas { filter: sepia(0.38) saturate(0.72) contrast(1.06) bri
 body.memory #memory-tag { display: block; }
 body.memory #memory-tag::before { content: 'MEMORY · '; color: var(--gold); }
 body.on-title #memory-tag { display: none; }
+
+/* ---- echoes of Max (maxthread.js) ---- */
+#echo { position: fixed; left: 50%; top: 22vh; transform: translate(-50%, 6px); max-width: min(560px, 86vw); text-align: center; pointer-events: none; z-index: 7;
+  opacity: 0; transition: opacity 1.2s, transform 1.2s; color: #f6e6c8; text-shadow: 0 2px 6px #000, 0 0 18px rgba(0,0,0,0.6); }
+#echo.show { opacity: 1; transform: translate(-50%, 0); }
+#echo q { display: block; font: italic 500 22px/1.35 Georgia, 'Times New Roman', serif; quotes: '“' '”'; }
+#echo small { display: block; margin-top: 6px; font: 700 11px/1 sans-serif; letter-spacing: 3px; text-transform: uppercase; opacity: 0.7; }
+#echo small::before { content: '— '; }
+body.echo-flash #game canvas { filter: sepia(0.75) brightness(1.08) contrast(0.95); transition: filter .25s; }
+#game canvas { transition: filter .9s; }
+
+/* ---------- cooking minigame (The Recipe memory) ---------- */
+#cook { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(12, 9, 6, .55); animation: ckIn .35s ease; }
+#cook.out { opacity: 0; transition: opacity .35s; }
+@keyframes ckIn { from { opacity: 0; } }
+.ck-card { max-height: 96vh; overflow: auto; width: min(760px, 94vw); background: #2a2018; border: 1px solid #6b5332; border-radius: 14px; padding: 16px 18px 14px; box-shadow: 0 20px 60px rgba(0,0,0,.6); color: #f2e6cf; }
+.ck-head { display: flex; align-items: baseline; gap: 12px; }
+.ck-head b { font: 600 24px/1.1 Georgia, 'Times New Roman', serif; color: #ffd27a; }
+.ck-step { font: 700 11px/1 sans-serif; letter-spacing: 2px; color: #a8977a; }
+.ck-hint { margin: 6px 0 10px; color: #d8c7a6; font-size: 14px; min-height: 1.3em; }
+.ck-body { position: relative; }
+.ck-body canvas { display: block; width: 100%; aspect-ratio: 720 / 380; border-radius: 10px; cursor: pointer; touch-action: none; }
+.ck-talk { margin-top: 10px; min-height: 2.6em; font: italic 16px/1.35 Georgia, serif; color: #f6ecd8; }
+.ck-talk b { font: 700 12px/1 sans-serif; letter-spacing: 1px; color: #e0a33a; margin-right: 8px; font-style: normal; }
+.ck-talk.pop { animation: ckPop .4s ease; }
+@keyframes ckPop { from { opacity: 0; transform: translateY(4px); } }
+.ck-spice { display: grid; grid-template-columns: 220px 1fr; gap: 16px; }
+.ck-recipe { background: #efe3c8; color: #3a2a1a; border-radius: 6px; padding: 12px 14px; transform: rotate(-1.5deg); box-shadow: 0 4px 14px rgba(0,0,0,.4); font-family: Georgia, serif; }
+.ck-recipe i { display: block; font-size: 13px; margin-bottom: 6px; }
+.ck-recipe ul { margin: 0; padding-left: 18px; font-size: 17px; line-height: 1.6; }
+.ck-recipe li.done { text-decoration: line-through; color: #8a7458; }
+.ck-recipe small { display: block; margin-top: 8px; font-size: 12px; color: #7a5f40; font-style: italic; }
+.ck-shelf { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 10px; background: #4a3624; border-radius: 8px; border-bottom: 6px solid #2e2116; }
+.ck-jar { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; background: rgba(255,255,255,.06); border: 1px solid #6b5332; border-radius: 8px; color: #f2e6cf; font: 13px system-ui; cursor: pointer; }
+.ck-jar span { width: 30px; height: 36px; border-radius: 4px 4px 8px 8px; background: var(--c); border-top: 7px solid #8b6a3e; box-shadow: inset -4px 0 0 rgba(0,0,0,.18); }
+.ck-jar:hover:not(:disabled) { background: rgba(255,210,122,.14); }
+.ck-jar:disabled { opacity: .3; cursor: default; }
+.ck-jar.shake { animation: ckShake .35s; }
+@keyframes ckShake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+.ck-bowl { position: relative; margin: 12px auto 0; width: 190px; height: 70px; background: #c9b89a; border-radius: 0 0 95px 95px; overflow: hidden; border-top: 6px solid #e6d8bc; }
+.ck-bowl.grind { cursor: pointer; }
+.ck-bowl.hit { animation: ckHit .12s; }
+@keyframes ckHit { 50% { transform: translateY(3px) scale(.98); } }
+.ck-mix { position: absolute; left: 0; right: 0; bottom: 0; height: var(--h, 0%); background: #a8642a; transition: height .3s; }
+.ck-mix i { position: absolute; width: 8px; height: 8px; border-radius: 50%; }
+.ck-choice { display: flex; gap: 10px; margin-top: 12px; }
+.ck-choice button, .ck-card button:focus-visible { outline-offset: 2px; }
+.ck-choice button { flex: 1; padding: 10px; border-radius: 8px; border: 1px solid #a07a3e; background: #3d2f1d; color: #ffe6b0; font: 600 14px system-ui; cursor: pointer; }
+.ck-choice button:hover { background: #57412a; }
+.ck-bar { margin-top: 10px; height: 12px; background: #1a130d; border-radius: 6px; overflow: hidden; }
+.ck-bar div { height: 100%; width: 0; background: linear-gradient(90deg, #b8402a, #e0a33a); }
+@media (max-width: 600px) { .ck-spice { grid-template-columns: 1fr; } }
+
+/* ---------- credits ---------- */
+.credits { margin-top: 22px; font: 500 14px/1.4 Georgia, 'Times New Roman', serif; letter-spacing: 1px; color: rgba(255, 236, 200, .75); }
+.credits small { display: block; font: 700 10px/1 sans-serif; letter-spacing: 3px; text-transform: uppercase; opacity: .6; margin-bottom: 6px; }
+#ending .credits { margin: 18px 0 8px; font-size: 18px; }

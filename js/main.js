@@ -22,6 +22,8 @@ import { OpenWorld } from './openworld.js';
 import { Gunfight } from './gunplay.js';
 import { Empire } from './empire.js';
 import { createBike, SEAT_LIFT } from './bike.js';
+import { ECHO_EVENTS } from './maxthread.js';
+import { abortCook } from './cookgame.js';
 
 // ---------------------------------------------------------------- renderer
 let MAX_DPR = Math.min(devicePixelRatio, 1.0);
@@ -541,9 +543,34 @@ function startBeat(i, from = null) {
   input.lock();
 }
 
+// ---------------------------------------------------------------- echoes of Max
+// After each blow against the men from the pool, a line Max once said surfaces
+// for a moment — only in the present, and only once Gus has control again.
+const echoQ = [];
+let echoT = 0, echoHide = null;
+G.echo = (line) => { if (line && !echoQ.includes(line)) echoQ.push(line); };
+function updateEcho(dt) {
+  if (!echoQ.length || mode !== 'play' || !S.present()) { echoT = 0; return; }
+  echoT += dt;
+  if (echoT < 1.4) return;
+  echoT = 0;
+  const el = document.getElementById('echo');
+  el.innerHTML = '';
+  const q = document.createElement('q'); q.textContent = echoQ.shift();
+  const sm = document.createElement('small'); sm.textContent = 'Max';
+  el.append(q, sm);
+  el.classList.add('show');
+  document.body.classList.add('echo-flash');
+  sfx.splash();
+  setTimeout(() => document.body.classList.remove('echo-flash'), 900);
+  clearTimeout(echoHide);
+  echoHide = setTimeout(() => el.classList.remove('show'), 6000);
+}
+
 function processEvents() {
   while (pendingEvents.length) {
     const e = pendingEvents.shift();
+    if (ECHO_EVENTS[e]) G.echo(ECHO_EVENTS[e]);
     ow.onEvent(e);
     empire.onEvent?.(e);
     const b = currentBeat();
@@ -641,7 +668,7 @@ function newGame() {
 // not keep running in the background and fight the new one for the box.
 let convoId = 0;
 const never = () => new Promise(() => {});
-function endConvo() { convoId++; }
+function endConvo() { convoId++; abortCook(); }
 function scopedTalk(id) {
   const wrap = (k) => (...a) => (id !== convoId ? never() : talk[k](...a).then((r) => (id === convoId ? r : never())));
   const own = { say: wrap('say'), choice: wrap('choice'), waitAdvance: wrap('waitAdvance') };
@@ -1440,6 +1467,7 @@ function frame() {
     updateWaypoint();
     updateSun(player.pos);
   }
+  updateEcho(dt);
   if (bike.on && mode !== 'play' && mode !== 'talk') setBike(false);   // cutscenes, fades, title, game over
   if (!paused) talk.update(dt);
   empire.update();

@@ -612,8 +612,7 @@ export const SCENES2 = {
     await sleep(d, 2);
     await d.fadeOut(1.6);
     G.setMood(null);
-    await d.card('', 'Gustavo Fring ran the most successful operation in the history of the American Southwest.\nHe had everything he had ever wanted.\n\nHe had paid for it with his mother’s name, his own name, and the only friend he ever had.', 9);
-    G.endGame();
+    // The story continues into the empty-chair epilogue (maxthread.js).
   },
 };
 
