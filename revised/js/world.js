@@ -734,7 +734,18 @@ function buildPollosInside() {
     { id: 'mateoDinner', name: 'Mateo', look: 'max', x: -5.2, z: 1.5, yaw: Math.PI / 2, wander: 0, sit: true, talk: 'dinner', when: (S) => S.at('pDinner') },
     { id: 'peter', name: 'Peter Schuler', look: 'peter', x: 4.1, z: 1.5, yaw: Math.PI / 2, wander: 0, sit: true, lines: ['Ah — Mr. Gonzalez.'], when: (S) => S.at('meetPeter') },
     { id: 'maxCounter', name: 'Mateo', look: 'max', x: -1.5, z: -3.9, yaw: 0, wander: 0.6, lines: ['Table in the corner, Emilio. The German. He has been waiting twenty minutes.'], when: (S) => S.at('meetPeter') },
-    { id: 'waiter', name: 'Waiter', look: 'waiter', x: -4.6, z: -2.0, yaw: 0, wander: 0, talk: 'waiter' },
+    { id: 'waiter', name: 'Waiter', look: 'waiter', x: -4.6, z: -2.0, yaw: 0, wander: 0, talk: 'waiter', when: (S) => !S.at('recipeCook') },
+    { id: 'mateoRecipe', name: 'Mateo', look: 'max', x: -3.4, z: -2.0, yaw: Math.PI, wander: 0, talk: 'rcMateo', when: (S) => S.at('recipeCook') },
+  );
+  // The kitchen: sink, oven, spice tins (the night before the opening)
+  mesh(box(0.9, 0.9, 0.6), mat('#c9ccd2', 0.3), L.root, -5.6, 0.45, -4.7); L.addBox(-5.6, -4.7, 0.9, 0.6);
+  mesh(box(1.0, 1.0, 0.7), mat('#3a3a3e', 0.5), L.root, 3.2, 0.5, -4.65); L.addBox(3.2, -4.65, 1.0, 0.7);
+  mesh(box(0.7, 0.35, 0.02), std({ color: '#ffb060', emissive: '#ff8a30', emissiveIntensity: 0.6 }), L.root, 3.2, 0.55, -4.29);
+  for (const [i, c] of ['#b5401c', '#d9a43a', '#6a8a3a'].entries()) mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.14, 10), mat(c, 0.6), L.root, -1.75 + i * 0.22, 1.17, -3.25);
+  L.interactables.push(
+    { type: 'use', x: -5.6, z: -4.1, r: 1.3, label: 'Wash the chickens', event: 'rc:sink', when: (S) => S.at('recipeCook') && !S.flag('rc:wash') },
+    { type: 'use', x: -1.5, z: -4.3, r: 1.3, label: 'Rub in Mamá’s spices', event: 'rc:spice', when: (S) => S.at('recipeCook') && S.flag('rc:wash') && !S.flag('rc:spice') },
+    { type: 'use', x: 3.2, z: -4.0, r: 1.3, label: 'Put the chickens in the oven', event: 'rc:oven', when: (S) => S.at('recipeCook') && S.flag('rc:spice') },
   );
   L.triggers.push({ id: 'peterSeen', event: 'peter', minX: 2.4, maxX: 7, minZ: -1, maxZ: 3.4, when: (S) => S.at('meetPeter') });
   L.spawns.entry = { x: 0, z: 3.6, yaw: Math.PI };
@@ -979,10 +990,13 @@ function buildPollosABQ() {
   L.zones.push({ name: 'Office', minX: 2.5, maxX: 8, minZ: -6, maxZ: -1.2 }, { name: 'Dining Room', minX: -8, maxX: 8, minZ: -6, maxZ: 6 });
   L.interactables.push(
     { type: 'door', x: 0, z: 5.6, r: 1.4, label: 'Exit', to: 'abq', spawn: 'pollos' },
-    { type: 'use', x: 5.6, z: -3.6, r: 1.4, label: 'Open the ledger', event: 'ledger:desk', when: (S) => S.past('abqArrive') },
+    { type: 'use', x: 5.6, z: -3.6, r: 1.4, label: 'Open the ledger', event: 'ledger:desk', when: (S) => S.past('abqArrive') && !S.at('epilogue') },
+    { type: 'use', x: -1.0, z: -5.0, r: 1.4, label: 'Cook Mamá’s chicken', event: 'ep:cook', when: (S) => S.at('epilogue') && !S.flag('ep:cook') },
+    { type: 'use', x: -2.0, z: 2.5, r: 1.5, label: 'Sit down', event: 'ep:sit', when: (S) => S.at('epilogue') && S.flag('ep:cook') },
   );
+  mesh(box(1.2, 0.95, 0.6), mat('#3a3a3e', 0.45, 0.4), L.root, -1.0, 0.475, -5.65); L.addBox(-1.0, -5.65, 1.2, 0.6);   // gas range
   L.storyNpcs.push(
-    { id: 'abqCook', name: 'Cashier', look: 'waiter', x: -3.5, z: -4.9, yaw: 0, wander: 0, talk: 'waiterABQ' },
+    { id: 'abqCook', name: 'Cashier', look: 'waiter', x: -3.5, z: -4.9, yaw: 0, wander: 0, talk: 'waiterABQ', when: (S) => !S.at('epilogue') },
     { id: 'mikeOffice', name: 'Mike Ehrmantraut', look: 'mike', x: 4.2, z: -2.4, yaw: Math.PI, wander: 0, talk: 'cousinsPlan', when: (S) => S.at('cousinsPlan') },
   );
   L.spawns.entry = { x: 0, z: 4.6, yaw: Math.PI };

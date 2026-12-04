@@ -3,6 +3,7 @@
 // for the job API); the story only moves on when the empire is ready.
 // Crisis jobs (DEA raid, mutiny) are started by the ledger when the numbers go bad.
 
+import { STRIKE_ECHOES } from './maxthread.js';
 const EMPIRE = (S) => S.empireOpen();
 const fightStep = (text, target, cfg, onWin, extra = {}) => ({
   text, target, retry: 'idle',
@@ -22,6 +23,7 @@ const recruit = (J, id, name) => {
 const strike = (J, fx, why) => {
   const E = J.G.empire.E;
   E.revenge++;
+  J.G.echo?.(STRIKE_ECHOES[E.revenge - 1]);
   J.G.empire.apply(fx, why);
   J.G.emit('empire:changed');
 };

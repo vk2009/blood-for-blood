@@ -7,6 +7,7 @@
 // the order, labels each beat as 'present' or 'past' (a memory), and adds
 // the short bridges that cut into and out of each memory.
 import { sfx } from './sfx.js';
+import { MAX_BEATS, MAX_BRIDGES } from './maxthread.js';
 
 const sleep = (d, s) => d.wait(s);
 
@@ -20,6 +21,7 @@ const M2 = 'Memory · Regimiento Tacna, 1976–1980';
 const M3 = 'Memory · The General, 1981';
 const M4 = 'Memory · Los Pollos Hermanos, 1982–1985';
 const M5 = 'Memory · Blood in the Streets, 1986';
+const MR = 'Memory · The Recipe, 1984';
 
 // ---------------------------------------------------------------- bridges
 // Gus alone in a present-day place, thinking — then the memory takes over.
@@ -111,7 +113,9 @@ const STAGES = {
   hunt1: hunt('hunt1', 1, { loc: 'pollosABQ', spawn: 'office', banner: true }),
   hunt2: hunt('hunt2', 2),
   hunt3: hunt('hunt3', 3),
+  ...MAX_BEATS,
 };
+Object.assign(BRIDGES, MAX_BRIDGES);
 
 // A memory that cuts in right where Gus stands.
 async function memoryCut(d, G, lines, title, sub) {
@@ -170,13 +174,15 @@ const ORDER = [
   ['present', P1, ['huntOut2', 'hunt3', 'huntIn3']],
   ['past', M3, ['wake2', 'getId', 'collect', 'crime', 'arrest', 'walkFacility', 'chase', 'gate', 'gateScene', 'office',
     'deskScene', 'findMateo', 'mateoScene', 'montage', 'bribe', 'resign']],
-  ['present', P1, ['huntOut3', 'empire', 'hectorLooks']],
-  ['present', P2, ['catalyst', 'cousinsClues', 'cousinsPlan', 'cousinsFight', 'bolsaIntel', 'bolsaHit', 'bolsaEnd', 'mem4In']],
+  ['present', P1, ['huntOut3', 'empire', 'hectorLooks', 'recipeIn']],
+  ['past', MR, ['recipeCook', 'recipeScene']],
+  ['present', P2, ['recipeOut', 'catalyst', 'cousinsClues', 'cousinsPlan', 'cousinsFight', 'bolsaIntel', 'bolsaHit', 'bolsaEnd', 'mem4In']],
   ['past', M4, ['plan', 'launder', 'opening', 'pShift', 'pSupply', 'pAmbush', 'pDinner', 'meetPeter', 'peterScene']],
   ['present', P2, ['mem4Out', 'galeDies', 'ambushVictor', 'victorDies', 'fireWalter', 'mem5In']],
   ['past', M5, ['revolt', 'escape', 'newNames']],
   ['present', P3, ['mem5Out', 'mexico2', 'party', 'eladioDrive', 'eladioBoss', 'eladioEnd', 'reunion',
-    'final1', 'finalBell', 'final2', 'finalHector', 'final3', 'finalEnd']],
+    'final1', 'finalBell', 'final2', 'finalHector', 'final3', 'finalEnd',
+    'epilogueIn', 'epilogue', 'epilogueEnd']],
 ];
 // Per-beat adjustments for the new order.
 const OVERRIDES = {
