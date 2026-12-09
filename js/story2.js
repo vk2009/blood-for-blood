@@ -441,6 +441,9 @@ export const SCENES2 = {
     if (c === 0) await d.say('Gustavo', 'Maximino Arciniega. Say it.');
     await d.say('Don Eladio', '…Max.');
     await sleep(d, 0.6);
+    d.cam([-1.1, 1.66, -11.4], [0.5, 1.62, -14.5]);
+    await d.say('Gustavo', 'Blood for blood, Eladio.');
+    await sleep(d, 0.4);
     d.pose(el, 'hurt', 1, 0.05);
     sfx.thud();
     // He stumbles back into his own pool — where Max fell.
@@ -552,8 +555,7 @@ export const SCENES2 = {
     await d.say('Gustavo', 'Maximino Arciniega. Mateo Zagal. My brother.');
     await d.say('Hector', '*Ding.* …Leonel. Marco. Juan Bolsa. Eladio. All of them. For one chemist.');
     d.cam([0.9, 1.65, -21.6], [0, 1.6, -19.2]);
-    await d.say('Gustavo', 'This is what comes of blood for blood, Hector.');
-    await d.say('Gustavo', 'Sangre por sangre.');
+    await d.say('Gustavo', 'Every man who stood at the edge of that pool, Hector. You are the last one.');
     const c = await d.choose(['“Look at me.”', 'Take the bell from his hand'], 0, 'Hector Salamanca');
     if (c === 0) await d.say('Gustavo', 'Look at me, Hector. Look at me.');
     G.give('bell');
