@@ -379,8 +379,8 @@ export class Loc {
       };
       for (const a of agents) check(a.x, a.z, 8);
       for (const o of this.traffic) if (o !== car) check(o.pos.x, o.pos.z, 10);
-      const target = blocked ? 0 : 11;
-      car.speed += (target - car.speed) * Math.min(1, dt * (blocked ? 6 : 1.2));
+      const target = blocked || car.held ? 0 : 11;   // held: someone is at the door (street.js)
+      car.speed += (target - car.speed) * Math.min(1, dt * (blocked || car.held ? 6 : 1.2));
       car.p += car.speed * dt;
       const yaw = Math.atan2(car.heading.x, car.heading.z);
       const d = Math.atan2(Math.sin(yaw - car.mesh.rotation.y), Math.cos(yaw - car.mesh.rotation.y));

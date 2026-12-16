@@ -631,7 +631,7 @@ export class OpenWorld {
       hero.pose.jab = k < 0.35 ? k / 0.35 : Math.max(0, 1 - (k - 0.35) / 0.65);
       if (this.punch <= 0) hero.pose.jab = 0;
     }
-    if (L.interior || G.mode !== 'play' || this.run?.station || G.noFists) return;
+    if (L.interior || G.mode !== 'play' || this.run?.station || G.noFists || G.street?.armed || G.driving) return;
     const want = I.pressed('KeyF') || (I.pressed('Mouse0') && I.locked);
     if (!want || this.punch > 0) return;
     this.punch = 0.32;
@@ -682,7 +682,7 @@ export class OpenWorld {
   }
   callPolice() {
     const L = this.G.loc, p = this.G.player.pos;
-    const armed = this.G.has('pistol') || this.G.has('revolver');
+    const armed = this.G.has('pistol') || this.G.has('revolver') || !!this.G.street?.hot;
     const thugs = [];
     for (let i = 0; i < 3; i++) {
       const a = Math.random() * Math.PI * 2, r = armed ? rnd(16, 22) : rnd(10, 14);

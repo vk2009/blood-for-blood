@@ -104,6 +104,13 @@ export class Gunfight {
       return el;
     });
     this.renderAmmo();
+    // Gus's crew fights beside him (street.js): each gets a pistol and picks targets on its own.
+    this.allies = (G.street?.fighters() || []).map((n) => {
+      const gun = createPistol(); gun.position.set(-0.2, 1.3, 0.4); n.char.root.add(gun);
+      const flash = flashMesh(); flash.position.set(0, 0.01, 0.2); gun.add(flash);
+      return { n, gun, flash, fireT: 1 + Math.random() };
+    });
+    if (this.allies.length) G.ui.toast(`${this.allies.map((a) => a.n.name).join(' and ')} ${this.allies.length > 1 ? 'are' : 'is'} with you.`, 'Crew');
   }
 
   // every shooter carries a pistol and an invisible hitbox
@@ -143,6 +150,7 @@ export class Gunfight {
     if (this.over === 'win') (L.fallen ||= []).push(...this.extra);
     else for (const a of this.extra) a.remove();
     for (const b of this.booms) b.parent?.remove(b);
+    for (const al of this.allies) { al.gun.parent?.remove(al.gun); al.n.char.pose.point = 0; al.n.aimYaw = null; }
     this.G.hero.root.remove(this.pistol);
     this.G.hero.pose.point = 0;
     for (const t of this.tracers) t.line.parent?.remove(t.line);
@@ -361,6 +369,7 @@ export class Gunfight {
       for (const t of w) this.spawn(t);
       G.ui.toast(this.danger.waveMsg || 'More of them are coming!', 'Reinforcements', true);
     }
+    this.updateAllies(dt);
     // tracers fade quickly
     for (let k = this.tracers.length - 1; k >= 0; k--) {
       const t = this.tracers[k]; t.t -= dt;
@@ -379,6 +388,36 @@ export class Gunfight {
       if (this.endT <= 0) return this.over;
     }
     return null;
+  }
+  updateAllies(dt) {
+    for (const al of this.allies) {
+      const n = al.n;
+      al.flash.visible = false;
+      const from = new THREE.Vector3(n.pos.x, 1.4, n.pos.z);
+      let best = null, bd = Infinity;
+      for (const e of this.enemies) {
+        if (e.down) continue;
+        const d = Math.hypot(e.pos.x - n.pos.x, e.pos.z - n.pos.z);
+        if (d < bd && d < 32 && this.canSee(from, new THREE.Vector3(e.pos.x, 1.3, e.pos.z))) { best = e; bd = d; }
+      }
+      n.char.pose.point = THREE.MathUtils.lerp(n.char.pose.point || 0, best ? 0.9 : 0.2, Math.min(1, dt * 8));
+      n.aimYaw = best ? Math.atan2(best.pos.x - n.pos.x, best.pos.z - n.pos.z) : null;
+      al.fireT -= dt;
+      if (!best || al.fireT > 0) continue;
+      al.fireT = 1.0 + Math.random() * 0.8;
+      al.flash.visible = true;
+      sfx.gunshot();
+      const to = new THREE.Vector3(best.pos.x, 1.2, best.pos.z);
+      const hit = Math.random() < (bd < 12 ? 0.5 : 0.32);
+      if (!hit) to.add(new THREE.Vector3((Math.random() - 0.5) * 2, (Math.random() - 0.3), (Math.random() - 0.5) * 2));
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([from, to]), new THREE.LineBasicMaterial({ color: '#ffe0a0', transparent: true, opacity: 0.6 }));
+      this.G.loc.root.add(line);
+      this.tracers.push({ line, t: 0.06 });
+      if (!hit) continue;
+      best.hp -= best.boss && best.reloadT <= 0 ? 5 : 20;
+      best.flinch = 0.25; best.a.tweenPose('hurt', 1, 0.05);
+      if (best.hp <= 0) this.knockDown(best);
+    }
   }
   enemyShot(e, from, to, d) {
     const G = this.G, p = G.player;
