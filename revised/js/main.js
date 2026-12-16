@@ -24,6 +24,7 @@ import { Empire } from './empire.js';
 import { createBike, SEAT_LIFT } from './bike.js';
 import { ECHO_EVENTS } from './maxthread.js';
 import { abortCook } from './cookgame.js';
+import { Street } from './street.js';
 
 // ---------------------------------------------------------------- renderer
 let MAX_DPR = Math.min(devicePixelRatio, 1.0);
@@ -385,6 +386,12 @@ const ow = new OpenWorld(G, state);
 G.ow = ow;
 const empire = new Empire(G, state);
 G.empire = empire;
+const street = new Street(G, ow);
+G.street = street;
+G.startFight = (d) => startFight(d);
+G.enterCar = (c) => enterCar(c);
+Object.defineProperty(G, 'driving', { get: () => bike.on && !!bike.car });
+Object.defineProperty(G, 'drivingCar', { get: () => bike.car });
 setHeroLook('emilio');
 
 // ---------------------------------------------------------------- locations
@@ -435,6 +442,7 @@ function enterLocation(id, spawn = 'default') {
   player.pitch = loc.interior ? 0.12 : 0.22;
   cam.dist = cam.cur = Math.min(cam.dist, loc.camMax);
   heroExtraRot.set(0, 0, 0);
+  if (bike.car) { bike.on = false; bike.car = null; bike.speed = 0; }   // the stolen car stays where it was
   G.hideHero(false);
   setStoryNpcsVisible(true);
   for (const n of loc.storyNpcObjs?.values() || []) if (n.follower) { n.pos.set(sp.x + 1.2, 0, sp.z + 1.2); }
@@ -446,6 +454,7 @@ function enterLocation(id, spawn = 'default') {
   currentZone = '';
   ui.banner(loc.name, loc.region);
   ow.onEnter(loc);
+  street.onEnter(loc);
 }
 
 // Story NPCs, pickups and thugs reflect the story state.
@@ -572,6 +581,7 @@ function processEvents() {
     const e = pendingEvents.shift();
     if (ECHO_EVENTS[e]) G.echo(ECHO_EVENTS[e]);
     ow.onEvent(e);
+    street.onEvent(e);
     empire.onEvent?.(e);
     const b = currentBeat();
     if (b?.type === 'goal' && b.done(e, S)) {
@@ -622,6 +632,8 @@ function resetForLoad() {
   G.bomb = null;
   document.getElementById('ow-timer').classList.remove('show');
   G.aimCam = false; G.noFists = false;
+  setBike(false);
+  street.reset();
   ui.boss(null);
   closeTalk();
   ui.hideCard(true); ui.fade(false); ui.qte(null);
@@ -700,7 +712,9 @@ const fwd = new THREE.Vector3(), right = new THREE.Vector3(), move = new THREE.V
 const WALK = 2.9, RUN = 6.2;
 // ---------------------------------------------------------------- motorbike
 // T gets on / off. Present day, outdoors, outside fights, races and chases only.
-const bike = { on: false, speed: 0, lean: 0, mesh: null, msgT: 0 };
+const bike = { on: false, speed: 0, lean: 0, mesh: null, msgT: 0, car: null };
+// A stolen car (street.js) drives like the bike, only heavier and faster, with Gus inside.
+const RIDE = { bike: { top: 12, boost: 17, accel: 9, r: 0.45, steer: 2.1 }, car: { top: 15, boost: 23, accel: 8, r: 1.05, steer: 1.7 } };
 function bikeBlock() {
   if (!S.present()) return 'No bike in the memories of Chile.';
   if (mode !== 'play' || brawl) return 'Not now.';
@@ -710,17 +724,39 @@ function bikeBlock() {
 }
 function setBike(on) {
   if (!bike.mesh) { bike.mesh = createBike(); scene.add(bike.mesh); }
+  if (!on && bike.car) { leaveCar(); return; }
   if (bike.on === on) return;
+  street.holster(true);
   bike.on = on; bike.speed = 0; bike.lean = 0;
   bike.mesh.visible = on;
   if (hero) { hero.pose.sit = on ? 1 : 0; hero.pose.guard = on ? 0.45 : 0; }
   if (on) { player.vy = 0; player.grounded = true; player.modelYaw = player.yaw; sfx.click(); }
   else if (hero) { hero.root.rotation.z = 0; }
 }
+function enterCar(c) {
+  if (bike.on) setBike(false);
+  street.holster(true);
+  bike.on = true; bike.car = c; bike.speed = 0; bike.lean = 0;
+  player.pos.set(c.pos.x, 0, c.pos.z); player.vy = 0; player.grounded = true;
+  player.modelYaw = player.yaw = c.mesh.rotation.y;
+  if (hero) hero.root.visible = false;
+  sfx.click();
+  if (!state.flags['tip:car']) { state.flags['tip:car'] = true; ui.toast('W gas · S brake · A/D steer · Shift floor it. E or T to get out.', 'Driving'); }
+}
+function leaveCar() {
+  const c = bike.car;
+  bike.on = false; bike.car = null; bike.speed = 0;
+  const sx = -Math.cos(player.modelYaw), sz = Math.sin(player.modelYaw);   // driver's side
+  player.pos.set(c.pos.x + sx * 1.7, 0, c.pos.z + sz * 1.7);
+  loc.collide(player.pos, player.radius);
+  if (hero && !heroHidden) hero.root.visible = true;
+  interactCooldown = 0.4;
+  sfx.click();
+}
 function updateBikeToggle() {
   if (bike.on) {
     const stay = !brawl && S.present() && !loc.interior && !ow.run && !ow.chase && (mode === 'play' || mode === 'talk');
-    if (!stay || (mode === 'play' && input.pressed('KeyT'))) { setBike(false); return; }
+    if (!stay || (mode === 'play' && (input.pressed('KeyT') || (bike.car && input.pressed('KeyE'))))) { setBike(false); return; }
   } else if (mode === 'play') {
     if (input.pressed('KeyT')) {
       const why = bikeBlock();
@@ -732,17 +768,18 @@ function updateBikeToggle() {
   }
 }
 function rideBike(dt, canMove, mouseX = 0) {
+  const R = bike.car ? RIDE.car : RIDE.bike;
   const k = (...c) => canMove && input.down(...c);
   const thr = (k('KeyW', 'ArrowUp') ? 1 : 0) - (k('KeyS', 'ArrowDown') ? 1 : 0);
   const steer = (k('KeyA', 'ArrowLeft') ? 1 : 0) - (k('KeyD', 'ArrowRight') ? 1 : 0);
-  const top = k('ShiftLeft', 'ShiftRight') ? 17 : 12;
+  const top = k('ShiftLeft', 'ShiftRight') ? R.boost : R.top;
   let v = bike.speed;
-  if (thr > 0) v = v < top ? Math.min(top, v + 9 * dt) : Math.max(top, v - 6 * dt);
-  else if (thr < 0) v = v > 0 ? Math.max(0, v - 18 * dt) : Math.max(-3, v - 4 * dt);
+  if (thr > 0) v = v < top ? Math.min(top, v + R.accel * dt) : Math.max(top, v - 6 * dt);
+  else if (thr < 0) v = v > 0 ? Math.max(0, v - 18 * dt) : Math.max(-4, v - 4 * dt);
   else v -= Math.sign(v) * Math.min(Math.abs(v), 4 * dt);
   const grip = Math.min(1, Math.abs(v) / 3) * (v < 0 ? -1 : 1);
-  player.modelYaw += steer * 2.1 * grip * dt;
-  bike.lean += (-steer * Math.min(1, Math.abs(v) / 8) * 0.32 - bike.lean) * Math.min(1, dt * 6);
+  player.modelYaw += steer * R.steer * grip * dt;
+  bike.lean += ((bike.car ? 0 : -steer * Math.min(1, Math.abs(v) / 8) * 0.32) - bike.lean) * Math.min(1, dt * 6);
   // move in small steps so walls stop the bike even at speed
   const dist = v * dt, n = Math.max(1, Math.ceil(Math.abs(dist) / 0.18));
   const dx = Math.sin(player.modelYaw), dz = Math.cos(player.modelYaw);
@@ -750,8 +787,8 @@ function rideBike(dt, canMove, mouseX = 0) {
   for (let i = 0; i < n; i++) {
     const bx = player.pos.x + dx * dist / n, bz = player.pos.z + dz * dist / n;
     player.pos.x = bx; player.pos.z = bz;
-    loc.collide(player.pos, 0.45);
-    loc.pushFromTraffic(player.pos, 0.45);
+    loc.collide(player.pos, R.r);
+    loc.pushFromTraffic(player.pos, R.r);
     lost += Math.hypot(player.pos.x - bx, player.pos.z - bz);
   }
   if (Math.abs(dist) > 1e-4 && lost > Math.abs(dist) * 0.5) {          // ran into something
@@ -760,13 +797,22 @@ function rideBike(dt, canMove, mouseX = 0) {
   }
   bike.speed = v;
   for (const nn of [...peds, ...storyNpcList()]) {
-    const ddx = nn.pos.x - player.pos.x, ddz = nn.pos.z - player.pos.z, d = Math.hypot(ddx, ddz), min = 0.5 + nn.radius;
+    const ddx = nn.pos.x - player.pos.x, ddz = nn.pos.z - player.pos.z, d = Math.hypot(ddx, ddz), min = R.r + 0.15 + nn.radius;
+    if (d < min && d > 1e-5 && bike.car && nn.isPed && Math.abs(v) > 7) { street.downPed(nn, 'car'); v *= 0.8; continue; }
     if (d < min && d > 1e-5 && nn.def?.wander !== 0) { nn.pos.x += (ddx / d) * (min - d); nn.pos.z += (ddz / d) * (min - d); }
     else if (d < min && d > 1e-5) { player.pos.x -= (ddx / d) * (min - d); player.pos.z -= (ddz / d) * (min - d); bike.speed *= 0.5; }
   }
   player.pos.y = 0; player.vy = 0; player.grounded = true;
   // the camera swings round behind the bike while riding
   if (Math.abs(v) > 1.5 && Math.abs(mouseX) < 1) player.yaw = lerpAngle(player.yaw, player.modelYaw, 1 - Math.exp(-2.2 * dt));
+  if (bike.car) {
+    hero.root.position.copy(player.pos);
+    hero.blob.visible = false;
+    const m = bike.car.mesh;
+    m.position.set(player.pos.x, 0, player.pos.z);
+    m.rotation.y = player.modelYaw;
+    return;
+  }
   hero.pose.sit = 1; hero.pose.guard = 0.45;
   hero.root.position.copy(player.pos); hero.root.position.y += SEAT_LIFT;
   hero.root.rotation.set(0, player.modelYaw, bike.lean, 'YXZ');
@@ -791,6 +837,7 @@ function updatePlayer(dt, canMove) {
 
   let mult = 1;
   if (brawl) mult = brawl.updatePlayer(dt, move, input);
+  else if (street.aiming) mult = 0.5;
   let speed = 0, targetYaw = player.modelYaw;
   const moving = move.lengthSq() > 0 && mult > 0;
   if (moving) {
@@ -809,7 +856,8 @@ function updatePlayer(dt, canMove) {
     const t = brawl.nearest(4);
     if (player.atk > 0) targetYaw = player.modelYaw;
     else if (t && (!moving || player.blocking)) targetYaw = Math.atan2(t.pos.x - player.pos.x, t.pos.z - player.pos.z);
-  } else if (canMove && player.grounded && input.pressed('Space')) { player.vy = 5.2; player.grounded = false; }
+  } else if (street.aiming) targetYaw = player.yaw;
+  else if (canMove && player.grounded && input.pressed('Space')) { player.vy = 5.2; player.grounded = false; }
   player.vy -= 16 * dt;
   player.pos.y += player.vy * dt;
   if (player.pos.y <= 0) { player.pos.y = 0; player.vy = 0; player.grounded = true; }
@@ -884,9 +932,10 @@ function updateCamera(dt) {
   const cp = Math.cos(player.pitch), sp = Math.sin(player.pitch);
   back.set(-Math.sin(player.yaw) * cp, sp, -Math.cos(player.yaw) * cp);
   right.set(-Math.cos(player.yaw), 0, Math.sin(player.yaw));
-  const aim = brawl?.aiming || G.aimCam;
+  const aim = brawl?.aiming || G.aimCam || street.aiming;
   pivot.set(player.pos.x, player.pos.y + 1.55, player.pos.z).addScaledVector(right, aim ? 0.75 : loc.interior ? 0.3 : 0.45);
   let want = aim ? Math.min(cam.dist, 2.1) : cam.dist;
+  if (bike.car) { pivot.y += 0.5; want = Math.max(want, 7.5); }   // pull back to see the whole car
   ray.set(pivot, back); ray.far = want;
   const hit = ray.intersectObjects(loc.occluders, false)[0];
   if (hit) want = Math.max(0.5, hit.distance - 0.25);
@@ -913,7 +962,9 @@ function applyShake(dt) {
 // ---------------------------------------------------------------- interaction
 let interactCooldown = 0;
 function nearestTarget() {
+  if (bike.car) return null;
   let best = null, bestScore = 1;
+  for (const t of street.targets()) if (t.score < bestScore) { best = { kind: 'street', t }; bestScore = t.score; }
   for (const n of storyNpcList()) {
     if (n.follower && !n.lines.length) continue;
     const d = Math.hypot(n.pos.x - player.pos.x, n.pos.z - player.pos.z) / 2.4;
@@ -945,7 +996,8 @@ function updateInteraction(dt) {
   const t = nearestTarget();
   if (!t) { ui.prompt(null); return; }
   let label, locked = false;
-  if (t.kind === 'fight') label = `Fight <b>${t.d.speaker || t.d.name}</b>`;
+  if (t.kind === 'street') label = `<b>${t.t.label}</b>`;
+  else if (t.kind === 'fight') label = `Fight <b>${t.d.speaker || t.d.name}</b>`;
   else if (t.kind === 'npc') label = `Talk${t.npc.name ? ` to <b>${t.npc.name}</b>` : ''}`;
   else {
     label = `<b>${t.it.label}</b>`;
@@ -953,6 +1005,7 @@ function updateInteraction(dt) {
   }
   ui.prompt(`<kbd>E</kbd> ${label}`, locked);
   if (!input.pressed('KeyE') || interactCooldown > 0) return;
+  if (t.kind === 'street') { interactCooldown = 0.4; t.t.run(); return; }
   if (t.kind === 'fight') { startFight(t.d); return; }
   if (t.kind === 'npc') {
     const n = t.npc, def = n.def;
@@ -1009,6 +1062,7 @@ async function startFight(d) {
   d.armed = false;
   activeDanger = d;
   const actors = loc.thugActors[d.id];
+  street.holster(true);
   endConvo();
   mode = 'talk';
   ui.prompt(null);
@@ -1430,6 +1484,7 @@ function frame() {
     if (active) updateBikeToggle();
     if (active && mode === 'play') {
       updatePlayer(dt, true);
+      street.update(dt);
       for (const f of G.tickers) f(dt);
       updateInteraction(dt);
       if (mode === 'play') updateTriggers();
@@ -1458,6 +1513,7 @@ function frame() {
       for (const a of list) a.update(sdt);
     }
     if (!paused) ow.update(dt);
+    street.tick(sdt);
     const agents = [player.pos, ...peds.map((n) => n.pos)];
     loc.updateTraffic(sdt, agents);
     if (mode !== 'fade') updateCamera(dt);
