@@ -681,6 +681,7 @@ export class OpenWorld {
     }
   }
   callPolice() {
+    if (this.G.driving && this.G.street?.startPursuit()) return;   // in a car: cruisers chase the car
     const L = this.G.loc, p = this.G.player.pos;
     const armed = this.G.has('pistol') || this.G.has('revolver') || !!this.G.street?.hot;
     const thugs = [];

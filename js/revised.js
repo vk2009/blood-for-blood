@@ -92,14 +92,14 @@ const fear = (S) => S.empire?.()?.fear ?? 0;
 const jobDone = (S, id) => S.flag('job:' + id);
 function huntStep(S) {
   if (!jobDone(S, 'revTires')) return S.flag('crew:tyrus') || fear(S) >= 45
-    ? { t: 'Tyrus is waiting outside Los Pollos — raid Llantera El Tío, the Salamancas’ tire shop', x: -20, z: 7.4 }
-    : { t: 'Win over Tyrus, the doorman at The Crossroads — he knows the Salamancas’ tire shop', x: 65, z: 9.6 };
+    ? { t: 'Tyrus is waiting outside Los Pollos — raid Llantera El Tío, the Salamancas’ tire shop', x: -120, z: 7.4 }
+    : { t: 'Win over Tyrus, the doorman at The Crossroads — he knows the Salamancas’ tire shop', x: 221, z: 9.6 };
   if (!jobDone(S, 'revHighway')) return S.flag('crew:mike')
-    ? { t: 'Mike is at the Madrigal warehouse — take the Salamancas’ Thursday shipment', x: -46, z: -8.8 }
-    : { t: 'Recruit Mike Ehrmantraut at the Desert Sands Motel — he knows the courier’s route', x: 22, z: -9.5 };
+    ? { t: 'Mike is at the Madrigal warehouse — take the Salamancas’ Thursday shipment', x: -246, z: -8.8 }
+    : { t: 'Recruit Mike Ehrmantraut at the Desert Sands Motel — he knows the courier’s route', x: 52, z: -9.5 };
   if (!jobDone(S, 'revRogelio')) return S.flag('crew:victor')
-    ? { t: 'Victor found one of the men from the pool — talk to him outside Los Pollos', x: -24, z: 7.6 }
-    : { t: 'Recruit Victor in the Los Pollos parking lot — he can find the men from the pool', x: -36, z: 7.6 };
+    ? { t: 'Victor found one of the men from the pool — talk to him outside Los Pollos', x: -124, z: 7.6 }
+    : { t: 'Recruit Victor in the Los Pollos parking lot — he can find the men from the pool', x: -136, z: 7.6 };
   return null;
 }
 const hunt = (id, n, extra = {}) => ({

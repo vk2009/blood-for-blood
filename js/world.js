@@ -6,8 +6,9 @@ import { mat } from './character.js';
 import {
   Loc, TEX, seedRandom, rand, rr, pick, mesh, flat, box, std, withRepeat, canvasTexture, signTexture, signMaterials,
   contactShadow, createCar, building, house, parkCar, streetlight, rock, shrub, tree, dumpster, bench, fence, lowWall,
-  ground, road, mesas, desertScatter, poleSign, linePath,
+  ground, road, mesas, desertScatter, poleSign, linePath, windowTile,
 } from './kit.js';
+import { cx, CITY, TRAFFIC_COLORS } from './city.js';
 import { createPistol, addPropane } from './gunplay.js';
 import { shedUses } from './story2.js';
 import {
@@ -876,88 +877,284 @@ function buildDesert() {
   return L;
 }
 
-// ================================================================ ALBUQUERQUE (Chapters III–IV hub)
+// ================================================================ ALBUQUERQUE (Chapters III–IV hub — a whole city)
+// Central Avenue runs east–west through the middle; the story's landmarks sit
+// on it blocks apart (see city.js). Around them, a street grid of
+// neighbourhoods: houses to the north and south-west, offices and shops by
+// Central, warehouses and the chop shop in the south-east.
+const CITY_WALLS = new Map();
+function cityWall(color, variant) {
+  const k = color + variant;
+  if (!CITY_WALLS.has(k)) CITY_WALLS.set(k, std({ map: windowTile(color, variant), roughness: 0.92 }));
+  return CITY_WALLS.get(k);
+}
+// A box whose window texture repeats by size, so every building can share one material per colour.
+function uvBox(w, h, d) {
+  const g = box(w, h, d), uv = g.attributes.uv;
+  for (let f = 0; f < 6; f++) {
+    const [su, sv] = f < 2 ? [d / 4, h / 3.4] : f < 4 ? [w / 8, d / 8] : [w / 4, h / 3.4];
+    for (let v = f * 4; v < f * 4 + 4; v++) uv.setXY(v, uv.getX(v) * Math.max(1, Math.round(su)), uv.getY(v) * Math.max(1, Math.round(sv)));
+  }
+  return g;
+}
+const CITY_ROOFS = ['#6a6460', '#7a5a46', '#8a8178', '#5a5650'].map((c) => mat(c, 0.95));
+const CITY_DOOR = mat('#3a2a1e', 0.6);
+const CITY_AC = mat('#b7b7b2', 0.6, 0.3);
+const HOUSE_ROOFS = ['#7b5b45', '#8a4a32', '#6a5a4a', '#9a6a4a'].map((c) => mat(c, 0.9));
+const YARD = std({ map: withRepeat(TEX.sand, 30, 30), roughness: 1, color: '#d8c4a0' });
+const COMMERCIAL = ['#d8c8a8', '#c9a27a', '#b8ac98', '#e8d8b8', '#a9b8c2', '#d7b98f', '#c8c0b0', '#9aa0a4'];
+const HOUSES = ['#e8d6b4', '#d9c7a5', '#e2c29a', '#cdb491', '#efe0c4', '#c9a888'];
+const INDUSTRIAL = ['#9aa0a4', '#8a8478', '#a8a296', '#7a7a74'];
+function cityBuilding(L, { x, z, w, d, h, color, variant = 'window', face }) {
+  const m = mesh(uvBox(w, h, d), cityWall(color, variant), L.root, x, h / 2, z);
+  L.occluders.push(m);
+  L.addBox(x, z, w, d);
+  contactShadow(L.root, x, z, w, d);
+  mesh(box(w + 0.3, 0.4, d + 0.3), pick(CITY_ROOFS), L.root, x, h + 0.2, z);
+  if (w * d > 160 && rand() < 0.7) mesh(box(1.4, 0.9, 1.1), CITY_AC, L.root, x + rr(-w / 4, w / 4), h + 0.85, z + rr(-d / 4, d / 4));
+  const f = { '+z': [0, 1], '-z': [0, -1], '+x': [1, 0], '-x': [-1, 0] }[face];
+  const door = mesh(box(f[0] ? 0.12 : 1.8, 2.5, f[0] ? 1.8 : 0.12), CITY_DOOR, L.root, x + f[0] * (w / 2 + 0.06), 1.25, z + f[1] * (d / 2 + 0.06));
+  door.castShadow = false;
+  L.mapRects.push({ x, z, w, d, color });
+}
+function cityHouse(L, { x, z, w, d, color, face }) {
+  const hh = 3.3, alongX = face === '+z' || face === '-z';
+  const m = mesh(uvBox(w, hh, d), cityWall(color, 'window'), L.root, x, hh / 2, z);
+  L.occluders.push(m);
+  L.addBox(x, z, w, d);
+  contactShadow(L.root, x, z, w, d);
+  // pitched roof, ridge parallel to the street
+  const span = alongX ? d : w, len = alongX ? w : d;
+  const shape = new THREE.Shape();
+  shape.moveTo(-span / 2 - 0.7, 0); shape.lineTo(span / 2 + 0.7, 0); shape.lineTo(0, 2.1); shape.lineTo(-span / 2 - 0.7, 0);
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: len + 1, bevelEnabled: false });
+  geo.translate(0, 0, -(len + 1) / 2);
+  if (alongX) geo.rotateY(Math.PI / 2);
+  mesh(geo, pick(HOUSE_ROOFS), L.root, x, hh, z);
+  const f = { '+z': [0, 1], '-z': [0, -1], '+x': [1, 0], '-x': [-1, 0] }[face];
+  mesh(box(f[0] ? 0.12 : 1.2, 2.3, f[0] ? 1.2 : 0.12), CITY_DOOR, L.root, x + f[0] * (w / 2 + 0.06), 1.15, z + f[1] * (d / 2 + 0.06));
+  L.mapRects.push({ x, z, w, d, color: '#b79a7a' });
+}
+// Ambient traffic around a rectangle of streets. Forward runs counter-clockwise
+// on the inside lane; reverse runs the other way on the outside lane, so cars on
+// a street shared by two loops always keep to the same side.
+function rectLoop(x0, z0, x1, z1, rev) {
+  const o = rev ? -2.6 : 2.6;
+  x0 += o; z0 += o; x1 -= o; z1 -= o;
+  const W = x1 - x0, H = z1 - z0, P = 2 * (W + H), s = rev ? -1 : 1;
+  const path = (p) => {
+    if (rev) p = P - p;
+    if (p < W) return [x0 + p, z0, s, 0];
+    p -= W; if (p < H) return [x1, z0 + p, 0, s];
+    p -= H; if (p < W) return [x1 - p, z1, -s, 0];
+    p -= W; return [x0, z1 - p, 0, -s];
+  };
+  return { path, length: P };
+}
+
 function buildAbq() {
   seedRandom(1990);
-  const L = prep(new Loc('abq', 'Central Avenue', { bounds: { minX: -95, maxX: 95, minZ: -55, maxZ: 50 }, env: OUT('day'), pedCount: 14, camMax: 9 }));
+  const B = CITY.bounds, W = B.maxX - B.minX, D = B.maxZ - B.minZ;
+  const L = prep(new Loc('abq', 'Central Avenue', { bounds: { ...B }, env: OUT('day'), pedCount: 48, camMax: 9 }));
   L.region = 'Albuquerque, New Mexico';
   L.pedLines = 'abq';
+  L.city = true;
+  const nX = (x) => cx(x, 1), sX = (x) => cx(x, -1);   // old strip → city, north / south side of Central
   ground(L, TEX.sand, 90);
-  flat(190, 34, std({ map: withRepeat(TEX.concrete, 40, 8), roughness: 1, color: '#d8d0c0' }), L.root, 0, 0.012, 0);
-  road(L, 0, 0, 190, true, 12);                    // Central Avenue
-  road(L, 0, -31, 48, false, 10);                  // San Mateo (south of Central)
-  mesas(L, 40, 220, 340);
-  desertScatter(L, 70, 110, 200);
-  L.zones.push(
-    { name: 'Los Pollos Hermanos', minX: -50, maxX: -18, minZ: 3, maxZ: 26 },
-    { name: 'Madrigal Warehouse', minX: -80, maxX: -38, minZ: -40, maxZ: -6 },
-    { name: 'University of New Mexico', minX: -30, maxX: -4, minZ: -36, maxZ: -6 },
-    { name: 'Desert Sands Motel', minX: 8, maxX: 38, minZ: -36, maxZ: -6 },
-    { name: 'Llantera El Tío', minX: 44, maxX: 90, minZ: -40, maxZ: -6 },
-    { name: 'Saul Goodman & Associates', minX: 16, maxX: 42, minZ: 6, maxZ: 26 },
-    { name: 'The Crossroads', minX: 50, maxX: 80, minZ: 6, maxZ: 26 },
-    { name: 'Central Avenue', minX: -95, maxX: 95, minZ: -8, maxZ: 8 },
-  );
+  flat(W + 24, D + 24, std({ map: withRepeat(TEX.concrete, (W + 24) / 5, (D + 24) / 5), roughness: 1, color: '#d4ccbc' }), L.root, 0, 0.012, 0);
+  road(L, 0, 0, W, true, 12);                                       // Central Avenue (Route 66)
+  for (const x of CITY.avenuesX) road(L, x, 0, D, false, 10);
+  for (const z of CITY.streetsZ) road(L, 0, z, W, true, 10);
+  mesas(L, 46, 520, 600);
+  desertScatter(L, 140, 420, 600);
+
+  // ---- the landmarks, where the story left them on Central
+  const zones = [
+    { name: 'Los Pollos Hermanos', minX: nX(-50), maxX: nX(-12), minZ: 3, maxZ: 30 },
+    { name: 'Gas ’N Go', minX: nX(-82), maxX: nX(-62), minZ: 3, maxZ: 30 },
+    { name: 'Madrigal Warehouse', minX: sX(-82), maxX: sX(-38), minZ: -42, maxZ: -6 },
+    { name: 'University of New Mexico', minX: sX(-32), maxX: sX(-2), minZ: -42, maxZ: -6 },
+    { name: 'Desert Sands Motel', minX: sX(6), maxX: sX(40), minZ: -42, maxZ: -6 },
+    { name: 'Llantera El Tío', minX: sX(44), maxX: sX(90), minZ: -42, maxZ: -6 },
+    { name: 'Saul Goodman & Associates', minX: nX(16), maxX: nX(42), minZ: 3, maxZ: 30 },
+    { name: 'Navajo Trading Post', minX: nX(-2), maxX: nX(16), minZ: 3, maxZ: 30 },
+    { name: 'The Crossroads', minX: nX(44), maxX: nX(82), minZ: 3, maxZ: 30 },
+  ];
+  L.zones.push(...zones);
   const shop = (x, z, w, d, h, color, face, sign, sub, bg = '#2a2a2a', fg = '#f2e2b0', extra = {}) =>
     building(L, { x, z, w, d, h, color, face, variant: 'shop', sign, signSub: sub, signBg: bg, signFg: fg, signWidth: Math.min(w * 0.7, 12), signY: h - 0.6, signOut: 0.1, accent: '#3a5a6a', ...extra });
   // North side (doors face the avenue)
-  shop(-28, 17, 18, 12, 5.2, '#f2e6c4', '-z', 'LOS POLLOS HERMANOS', 'THE CHICKEN BROTHERS · ALBUQUERQUE', '#f4c23b', '#b52a1c', { roof: '#b52a1c', accent: '#b52a1c', doorColor: '#7a3a1a' });
-  shop(29, 16, 22, 10, 4.6, '#d8c8a8', '-z', 'SAUL GOODMAN & ASSOCIATES', 'ATTORNEY AT LAW · ¡HABLO ESPAÑOL!', '#f2f2ee', '#1f3f73');
-  shop(65, 16, 20, 10, 5.4, '#7a5a42', '-z', 'THE CROSSROADS', 'BAR · LIVE MUSIC · POOL', '#1a1a1a', '#ff5a8a');
-  shop(-72, 16, 20, 10, 4.4, '#c8c0b0', '-z', 'GAS ’N GO', 'OPEN 24 HOURS', '#c0392b', '#f2f2ee');
-  shop(5, 22, 14, 10, 7, '#b8ac98', '-z', 'NAVAJO TRADING POST', 'TURQUOISE · RUGS · POTTERY', '#2e6e6a', '#f2e8c8');
+  shop(nX(-28), 17, 18, 12, 5.2, '#f2e6c4', '-z', 'LOS POLLOS HERMANOS', 'THE CHICKEN BROTHERS · ALBUQUERQUE', '#f4c23b', '#b52a1c', { roof: '#b52a1c', accent: '#b52a1c', doorColor: '#7a3a1a' });
+  shop(nX(29), 16, 22, 10, 4.6, '#d8c8a8', '-z', 'SAUL GOODMAN & ASSOCIATES', 'ATTORNEY AT LAW · ¡HABLO ESPAÑOL!', '#f2f2ee', '#1f3f73');
+  shop(nX(65), 16, 20, 10, 5.4, '#7a5a42', '-z', 'THE CROSSROADS', 'BAR · LIVE MUSIC · POOL', '#1a1a1a', '#ff5a8a');
+  shop(nX(-72), 16, 20, 10, 4.4, '#c8c0b0', '-z', 'GAS ’N GO', 'OPEN 24 HOURS', '#c0392b', '#f2f2ee');
+  shop(nX(5), 22, 14, 10, 7, '#b8ac98', '-z', 'NAVAJO TRADING POST', 'TURQUOISE · RUGS · POTTERY', '#2e6e6a', '#f2e8c8');
   // South side
-  building(L, { x: -58, z: -21, w: 28, d: 16, h: 9, color: '#9aa0a4', roof: '#6a6e70', face: '+z', variant: 'slit', door: true, doorColor: '#3a3a3a', accent: '#1f3f73',
+  building(L, { x: sX(-58), z: -21, w: 28, d: 16, h: 9, color: '#9aa0a4', roof: '#6a6e70', face: '+z', variant: 'slit', door: true, doorColor: '#3a3a3a', accent: '#1f3f73',
     sign: 'MADRIGAL ELECTROMOTIVE', signSub: 'INDUSTRIAL LAUNDRY & LOGISTICS · HANNOVER', signBg: '#1f3f73', signFg: '#f2f2ee', signWidth: 14, signY: 7.4, signOut: 0.1 });
-  building(L, { x: -17, z: -22, w: 20, d: 14, h: 8, color: '#c89a6a', roof: '#8a5a3a', face: '+z', variant: 'window', door: true, accent: '#8a1a1a',
+  building(L, { x: sX(-17), z: -22, w: 20, d: 14, h: 8, color: '#c89a6a', roof: '#8a5a3a', face: '+z', variant: 'window', door: true, accent: '#8a1a1a',
     sign: 'UNIVERSITY OF NEW MEXICO', signSub: 'DEPARTMENT OF CHEMISTRY', signBg: '#8a1a1a', signFg: '#f2f2ee', signWidth: 12, signY: 6.6, signOut: 0.1 });
-  shop(23, -21, 24, 12, 5, '#e8d8b8', '+z', 'DESERT SANDS MOTEL', 'VACANCY · COLOR TV · POOL', '#2a7a8a', '#f2e8c8', { roof: '#c25a3a' });
-  building(L, { x: 66, z: -26, w: 24, d: 14, h: 6.5, color: '#8a8478', roof: '#5a5650', face: '+z', variant: 'slit', door: true, doorColor: '#2a2a2a', accent: '#6a2a1a',
+  shop(sX(23), -21, 24, 12, 5, '#e8d8b8', '+z', 'DESERT SANDS MOTEL', 'VACANCY · COLOR TV · POOL', '#2a7a8a', '#f2e8c8', { roof: '#c25a3a' });
+  building(L, { x: sX(66), z: -26, w: 24, d: 14, h: 6.5, color: '#8a8478', roof: '#5a5650', face: '+z', variant: 'slit', door: true, doorColor: '#2a2a2a', accent: '#6a2a1a',
     sign: 'LLANTERA EL TÍO', signSub: 'TIRES · REPAIRS · H. SALAMANCA, PROP.', signBg: '#6a2a1a', signFg: '#f2e8c8', signWidth: 12, signY: 5.6, signOut: 0.1 });
   // Parking lots, cars and cover
   for (const [x, z, r, c] of [[-44, 12, Math.PI / 2, '#8a2a2a'], [-44, 18, Math.PI / 2, '#d8d0c0'], [-12, 12, -Math.PI / 2, '#3a4a5a'],
-    [16, -12, 0, '#e8e4d8'], [30, -12, 0, '#2a5a3a'], [44, 11, Math.PI / 2, '#5a4a3a'], [-70, -9.5, Math.PI / 2, '#f2f2ee']]) parkCar(L, x, z, r, c);
-  parkCar(L, 80, 10, -Math.PI / 2, '#c8a83a', 'suv');
-  for (const [x, z, w, d] of [[56, -12, 2.6, 1], [62, -15, 1.2, 2.6], [72, -12.5, 2.4, 1], [78, -16, 1.2, 2.2], [52, -16.5, 1.2, 1.2]]) cover(L, x, z, w, d, 1.2, '#2a2a2a');   // tire stacks
-  for (const [x, z] of [[59, -18], [75, -18.5], [-50, -11]]) addPropane(L, x, z);
-  for (const [x, z, w, d] of [[-62, -10, 3, 1.2], [-52, -12.5, 1.2, 2.4]]) cover(L, x, z, w, d, 1.3, '#7a6a52');   // pallets at the warehouse
-  for (const x of [-80, -55, -30, -5, 20, 45, 70]) { streetlight(L, x, 7.2, Math.PI); streetlight(L, x + 12, -7.2, 0); }
-  for (const [x, z] of [[-36, 8.5], [-20, 8.5], [10, 8.5], [40, -8.5], [-36, -8.5]]) tree(L, x, z, 0.7);
-  bench(L, -6, -8.6, 0);
-  poleSign(L, -86, 9, Math.PI, 'ROUTE 66', '#f2f2ee', '#1a1a1a', 'CENTRAL AVENUE · ALBUQUERQUE', 6, 4);
-  L.addTraffic('#8a2a2a', linePath(-3, 92, 1), 184, 10);
-  L.addTraffic('#e8e4d8', linePath(3, 92, -1), 184, 90);
-
+    [16, -12, 0, '#e8e4d8'], [30, -12, 0, '#2a5a3a'], [44, 11, Math.PI / 2, '#5a4a3a'], [-70, -9.5, Math.PI / 2, '#f2f2ee']]) parkCar(L, cx(x, z), z, r, c);
+  parkCar(L, nX(80), 10, -Math.PI / 2, '#c8a83a', 'suv');
+  for (const [x, z, w, d] of [[56, -12, 2.6, 1], [62, -15, 1.2, 2.6], [72, -12.5, 2.4, 1], [78, -16, 1.2, 2.2], [52, -16.5, 1.2, 1.2]]) cover(L, sX(x), z, w, d, 1.2, '#2a2a2a');   // tire stacks
+  for (const [x, z] of [[59, -18], [75, -18.5], [-50, -11]]) addPropane(L, sX(x), z);
+  for (const [x, z, w, d] of [[-62, -10, 3, 1.2], [-52, -12.5, 1.2, 2.4]]) cover(L, sX(x), z, w, d, 1.3, '#7a6a52');   // pallets at the warehouse
+  bench(L, sX(-6), -8.6, 0);
+  poleSign(L, nX(-86), 9, Math.PI, 'ROUTE 66', '#f2f2ee', '#1a1a1a', 'CENTRAL AVENUE · ALBUQUERQUE', 6, 4);
   L.interactables.push(
-    { type: 'door', x: -28, z: 9.6, r: 1.8, label: 'Enter Los Pollos Hermanos', to: 'pollosABQ', spawn: 'entry' },
+    { type: 'door', x: nX(-28), z: 9.6, r: 1.8, label: 'Enter Los Pollos Hermanos', to: 'pollosABQ', spawn: 'entry' },
   );
+
+  // ---- Del Norte Auto Salvage (the chop shop) and the supply-run drops
+  const C = CITY.chop;
+  building(L, { x: C.x, z: C.z, w: C.w, d: C.d, h: 7, color: '#8a8478', roof: '#5a5650', face: '+z', variant: 'slit', door: false,
+    sign: 'DEL NORTE AUTO SALVAGE', signSub: 'WE BUY CARS · CASH · NO QUESTIONS', signBg: '#2a2a2a', signFg: '#f4c23b', signWidth: 14, signY: 5.8, signOut: 0.1 });
+  mesh(box(8, 5, 0.2), mat('#3a3a3a', 0.6, 0.4), L.root, C.bay.x, 2.5, C.z + C.d / 2 + 0.12);   // roll-up door
+  flat(14, 12, std({ map: withRepeat(TEX.asphalt, 2, 2), roughness: 0.95, color: '#9a9a9a' }), L.root, C.bay.x, 0.03, C.bay.z);
+  for (const [x, z, r] of [[C.x - 22, C.z + 6, 0.3], [C.x + 22, C.z + 4, -0.4], [C.x + 20, C.z - 6, 1.2]]) parkCar(L, x, z, r, pick(['#5a4a3a', '#7a7a74', '#3a4a5a']));
+  fence(L, C.x - 30, C.z + 18, C.x - 9, C.z + 18, { h: 2.2 });
+  fence(L, C.x + 9, C.z + 18, C.x + 30, C.z + 18, { h: 2.2 });
+  L.zones.push({ name: 'Del Norte Auto Salvage', minX: C.x - 30, maxX: C.x + 30, minZ: C.z - 14, maxZ: C.z + 20 });
+  for (const dp of CITY.drops) {
+    dumpster(L, dp.x + 5, dp.z + 4, pick(['#2e5a3a', '#3a4a6a']));
+    flat(12, 12, std({ map: withRepeat(TEX.asphalt, 2, 2), roughness: 0.95, color: '#8a8a8a' }), L.root, dp.x, 0.03, dp.z);
+  }
+
+  // ---- street names and neighbourhoods (first match wins, so these go after the landmarks)
+  const hw = (z) => (z === 0 ? 6 : 5);
+  for (const x of CITY.avenuesX) L.zones.push({ name: CITY.names.x[x], minX: x - 6, maxX: x + 6, minZ: B.minZ, maxZ: B.maxZ });
+  for (const z of CITY.streetsZ) L.zones.push({ name: CITY.names.z[z], minX: B.minX, maxX: B.maxX, minZ: z - hw(z) - 1, maxZ: z + hw(z) + 1 });
+  L.zones.push({ name: 'Central Avenue', minX: B.minX, maxX: B.maxX, minZ: -9, maxZ: 9 });
+  L.zones.push(
+    { name: 'Old Town', minX: B.minX, maxX: -200, minZ: 0, maxZ: 130 },
+    { name: 'Los Duranes', minX: B.minX, maxX: -27, minZ: 130, maxZ: B.maxZ },
+    { name: 'Uptown', minX: -27, maxX: B.maxX, minZ: 130, maxZ: B.maxZ },
+    { name: 'Downtown', minX: -200, maxX: 140, minZ: 0, maxZ: 130 },
+    { name: 'Nob Hill', minX: 140, maxX: B.maxX, minZ: 0, maxZ: 130 },
+    { name: 'Barelas', minX: B.minX, maxX: 140, minZ: -130, maxZ: 0 },
+    { name: 'South Valley', minX: B.minX, maxX: 140, minZ: B.minZ, maxZ: -130 },
+    { name: 'Sunport Industrial', minX: 140, maxX: B.maxX, minZ: B.minZ, maxZ: 0 },
+  );
+
+  // ---- the rest of the city: buildings along every block face
+  const reserved = [
+    ...zones.map((z) => ({ minX: z.minX - 3, maxX: z.maxX + 3, minZ: z.minZ - 3, maxZ: z.maxZ + 3 })),
+    { minX: C.x - 32, maxX: C.x + 32, minZ: C.z - 16, maxZ: C.z + 26 },
+    ...CITY.drops.map((p) => ({ minX: p.x - 10, maxX: p.x + 10, minZ: p.z - 10, maxZ: p.z + 10 })),
+  ];
+  const placed = [];
+  const hits = (a, list, pad) => list.some((b) => a.minX < b.maxX + pad && a.maxX > b.minX - pad && a.minZ < b.maxZ + pad && a.maxZ > b.minZ - pad);
+  const kindAt = (x, z) => (z > 130 ? (x < -27 ? 'res' : 'com') : z > 0 ? 'com' : z > -130 ? (x > 140 ? 'ind' : 'com') : x > 140 ? 'ind' : 'res');
+  const xs = [B.minX - 5, ...CITY.avenuesX, B.maxX + 5], zs = [B.minZ - 5, ...CITY.streetsZ.filter((z) => z < 0), 0, ...CITY.streetsZ.filter((z) => z > 0), B.maxZ + 5];
+  const side = (v, edge) => (edge ? 4 : v === 0 ? 6 + 3.5 : 5 + 3.5);
+  for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < zs.length - 1; j++) {
+    const x0 = xs[i] + side(xs[i], i === 0), x1 = xs[i + 1] - side(xs[i + 1], i === xs.length - 2);
+    const z0 = zs[j] + side(zs[j], j === 0), z1 = zs[j + 1] - side(zs[j + 1], j === zs.length - 2);
+    const kind = kindAt((x0 + x1) / 2, (z0 + z1) / 2);
+    if (kind === 'res') flat(x1 - x0, z1 - z0, YARD, L.root, (x0 + x1) / 2, 0.016, (z0 + z1) / 2);
+    // rings of buildings: the outer ring faces the streets; inner rings face the
+    // alleys and back lots between them
+    const step = kind === 'res' ? 30 : kind === 'ind' ? 40 : 34;
+    for (let ring = 0; ring < 3; ring++) {
+    const ins = ring * step;
+    const rx0 = x0 + ins, rx1 = x1 - ins, rz0 = z0 + ins, rz1 = z1 - ins;
+    if (rx1 - rx0 < 36 || rz1 - rz0 < 36) break;
+    // four block faces: [along x?, fixed coordinate, inward sign, face]
+    for (const [alongX, fixed, inward, face, lo, hi] of [[true, rz0, 1, '-z', rx0, rx1], [true, rz1, -1, '+z', rx0, rx1], [false, rx0, 1, '-x', rz0, rz1], [false, rx1, -1, '+x', rz0, rz1]]) {
+      const edgeOfMap = ring === 0 && (alongX ? (fixed === z0 ? j === 0 : j === zs.length - 2) : (fixed === x0 ? i === 0 : i === xs.length - 2));
+      if (edgeOfMap) continue;
+      let t = lo + rr(0, 4);
+      while (t < hi - 8) {
+        const res = kind === 'res', ind = kind === 'ind';
+        const w = res ? rr(11, 15) : ind ? rr(22, 36) : rr(12, 26);
+        const d = res ? rr(9, 11) : ind ? rr(16, 26) : rr(10, 18);
+        const h = res ? 3.3 : ind ? rr(6, 9) : pick([4.5, 5.5, 7, 9, 12, 16]);
+        if (t + w > hi) break;
+        const setback = res ? rr(5, 8) : 0;
+        const along = t + w / 2, depth = fixed + inward * (setback + d / 2);
+        const bx = alongX ? along : depth, bz = alongX ? depth : along, bw = alongX ? w : d, bd = alongX ? d : w;
+        const box2 = { minX: bx - bw / 2, maxX: bx + bw / 2, minZ: bz - bd / 2, maxZ: bz + bd / 2 };
+        if (!hits(box2, reserved, 2) && !hits(box2, placed, 2.5)) {
+          placed.push(box2);
+          if (res) {
+            cityHouse(L, { x: bx, z: bz, w: bw, d: bd, color: pick(HOUSES), face });
+            if (rand() < 0.35) {   // a car in the driveway
+              const cx2 = alongX ? bx + rr(-2, 2) : fixed + inward * 2.6, cz2 = alongX ? fixed + inward * 2.6 : bz + rr(-2, 2);
+              parkCar(L, cx2, cz2, alongX ? 0 : Math.PI / 2, pick(TRAFFIC_COLORS)[1], rand() < 0.4 ? 'suv' : 'sedan');
+            }
+            if (rand() < 0.4) tree(L, alongX ? bx + bw / 2 + 2 : fixed + inward * 3.4, alongX ? fixed + inward * 3.4 : bz + bd / 2 + 2, rr(0.7, 1));
+          } else {
+            cityBuilding(L, { x: bx, z: bz, w: bw, d: bd, h, color: pick(ind ? INDUSTRIAL : COMMERCIAL), variant: ind ? 'slit' : pick(['shop', 'window', 'window']), face });
+          }
+        }
+        t += w + (res ? rr(5, 9) : rr(3, 10));   // gaps are alleys and driveways
+      }
+    }
+    }
+    // the middle of each block: a parking lot or a dirt lot, sometimes a dumpster
+    const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+    if (!hits({ minX: mx - 6, maxX: mx + 6, minZ: mz - 6, maxZ: mz + 6 }, [...reserved, ...placed], 1)) {
+      if (kind !== 'res' && rand() < 0.6) parkCar(L, mx + rr(-4, 4), mz, Math.PI / 2, pick(TRAFFIC_COLORS)[1]);
+      if (rand() < 0.5) dumpster(L, mx + rr(-10, 10), mz + rr(-10, 10), pick(['#2e5a3a', '#3a4a6a', '#5a3a2a']));
+    }
+  }
+  // streetlights and trees along Central
+  for (let x = B.minX + 20; x < B.maxX - 10; x += 36) {
+    if (CITY.avenuesX.some((a) => Math.abs(a - x) < 9)) continue;
+    if (!L.isFree(x, 7.4, 0.4) || !L.isFree(x + 12, -7.4, 0.4)) continue;
+    streetlight(L, x, 7.4, Math.PI); streetlight(L, x + 12, -7.4, 0);
+  }
+
+  // ---- traffic: loops around the big blocks, both directions
+  const loops = [
+    [-320, 0, 300, 130, 3, 2], [-200, -130, 140, 0, 2, 2], [-27, 130, 300, 250, 2, 1], [-320, -250, -27, -130, 2, 1],
+    [140, -250, 300, -130, 2, 1], [-320, 130, -27, 250, 1, 1], [-27, -250, 140, 0, 1, 1], [140, -130, 300, 0, 1, 1],
+  ];
+  for (const [x0, z0, x1, z1, nf, nr] of loops) {
+    for (const [rev, n] of [[false, nf], [true, nr]]) {
+      const { path, length } = rectLoop(x0, z0, x1, z1, rev);
+      for (let k = 0; k < n; k++) {
+        const [cname, color] = pick(TRAFFIC_COLORS);
+        L.addTraffic(color, path, length, (k / n) * length + rr(0, 40), rand() < 0.3 ? 'suv' : 'sedan');
+        L.traffic[L.traffic.length - 1].colorName = cname;
+      }
+    }
+  }
+
   // ---- Chapter IV: the twins, and Victor's truck
   const at4 = (id) => (S) => S.at(id);
   L.storyNpcs.push(
-    { id: 'saul4', name: 'Saul Goodman', look: 'saul', x: 29, z: 9.6, yaw: Math.PI, wander: 0, talk: 'clueSaul', when: at4('cousinsClues') },
-    { id: 'clerk4', name: 'Motel Clerk', look: 'clerk', x: 18, z: -13.2, yaw: 0, wander: 0, talk: 'clueClerk', when: at4('cousinsClues') },
-    { id: 'dealer4', name: 'Salamanca dealer', look: 'dealer', x: 58, z: -10, yaw: Math.PI / 2, wander: 0, talk: 'clueDealer', when: at4('cousinsClues') },
+    { id: 'saul4', name: 'Saul Goodman', look: 'saul', x: nX(29), z: 9.6, yaw: Math.PI, wander: 0, talk: 'clueSaul', when: at4('cousinsClues') },
+    { id: 'clerk4', name: 'Motel Clerk', look: 'clerk', x: sX(18), z: -13.2, yaw: 0, wander: 0, talk: 'clueClerk', when: at4('cousinsClues') },
+    { id: 'dealer4', name: 'Salamanca dealer', look: 'dealer', x: sX(58), z: -10, yaw: Math.PI / 2, wander: 0, talk: 'clueDealer', when: at4('cousinsClues') },
   );
-  parkCar(L, 86, -2.2, Math.PI / 2, '#f2f2ee', 'suv');   // the Los Pollos delivery truck
+  const TX = sX(86);   // the Los Pollos delivery truck, east end of Central
+  parkCar(L, TX, -2.2, Math.PI / 2, '#f2f2ee', 'suv');
+  const motelA = sX(10), motelB = sX(36);
   L.dangers.push(
-    { id: 'twins2', name: 'Desert Sands Motel', minX: 10, maxX: 36, minZ: -14.5, maxZ: -4.5, speaker: 'The Salamanca twins',
+    { id: 'twins2', name: 'Desert Sands Motel', minX: motelA, maxX: motelB, minZ: -14.5, maxZ: -4.5, speaker: 'The Salamanca twins',
       when: (S) => S.at('cousinsFight') && !S.flag('twins:dea'), loseMsg: 'The Salamanca twins never said a word. Not even at the end.',
-      thugs: [{ look: 'twin', x: 20, z: -11, yaw: 0, boss: true, hp: 170, name: 'Leonel Salamanca', weapon: 'axe' }, { look: 'twin', x: 26, z: -11, yaw: 0, boss: true, hp: 170, name: 'Marco Salamanca', weapon: 'axe' }],
+      thugs: [{ look: 'twin', x: sX(20), z: -11, yaw: 0, boss: true, hp: 170, name: 'Leonel Salamanca', weapon: 'axe' }, { look: 'twin', x: sX(26), z: -11, yaw: 0, boss: true, hp: 170, name: 'Marco Salamanca', weapon: 'axe' }],
       barks: ['*Two bald men in silver-toed boots stand up from the hood of a black car. Neither of them speaks.*'], reward: 0 },
-    { id: 'twins1', name: 'Desert Sands Motel', minX: 10, maxX: 36, minZ: -14.5, maxZ: -4.5, speaker: 'Marco Salamanca',
+    { id: 'twins1', name: 'Desert Sands Motel', minX: motelA, maxX: motelB, minZ: -14.5, maxZ: -4.5, speaker: 'Marco Salamanca',
       when: (S) => S.at('cousinsFight') && S.flag('twins:dea'), loseMsg: 'Marco Salamanca walked away from the motel with his axe and your blood on his boots.',
-      thugs: [{ look: 'twin', x: 23, z: -11, yaw: 0, boss: true, hp: 210, name: 'Marco Salamanca', weapon: 'axe' }],
+      thugs: [{ look: 'twin', x: sX(23), z: -11, yaw: 0, boss: true, hp: 210, name: 'Marco Salamanca', weapon: 'axe' }],
       barks: ['*His brother is in a DEA van. He looks at you as if this is your fault. It is.*'], reward: 0 },
-    { id: 'truckAmbush', name: 'Central Avenue', minX: 66, maxX: 94, minZ: -9, maxZ: 9, guns: true, noEscape: true, speaker: 'Sicario',
+    { id: 'truckAmbush', name: 'Central Avenue', minX: TX - 16, maxX: TX + 12, minZ: -9, maxZ: 9, guns: true, noEscape: true, speaker: 'Sicario',
       when: (S) => S.at('ambushVictor'), loseMsg: 'Don Eladio’s sicarios finished the job they came for.',
-      thugs: [{ look: 'cartel', x: 88, z: -6, yaw: -Math.PI / 2 }, { look: 'cartel', x: 90, z: 4, yaw: -Math.PI / 2 }, { look: 'cartel', x: 84, z: 6, yaw: -Math.PI / 2 }, { look: 'twin', x: 92, z: 0, yaw: -Math.PI / 2 }],
-      waves: [[{ look: 'cartel', x: 93, z: -7 }, { look: 'cartel', x: 93, z: 7 }, { look: 'cartel', x: 90, z: -8 }]],
+      thugs: [{ look: 'cartel', x: TX + 2, z: -6, yaw: -Math.PI / 2 }, { look: 'cartel', x: TX + 4, z: 4, yaw: -Math.PI / 2 }, { look: 'cartel', x: TX - 2, z: 6, yaw: -Math.PI / 2 }, { look: 'twin', x: TX + 6, z: 0, yaw: -Math.PI / 2 }],
+      waves: [[{ look: 'cartel', x: TX + 7, z: -7 }, { look: 'cartel', x: TX + 7, z: 7 }, { look: 'cartel', x: TX + 4, z: -8 }]],
       barks: ['¡Saludos de Don Eladio, pollero!', 'Tell your chicken man the north belongs to Don Eladio!'], reward: 0 },
   );
-  L.spawns.pollos = { x: -28, z: 7.6, yaw: Math.PI };
+  L.spawns.pollos = { x: nX(-28), z: 7.6, yaw: Math.PI };
   L.spawns.default = L.spawns.pollos;
-  L.spawns.motel = { x: 23, z: -5, yaw: Math.PI };
-  L.spawns.east = { x: 60, z: 2, yaw: Math.PI / 2 };
+  L.spawns.motel = { x: sX(23), z: -5, yaw: Math.PI };
+  L.spawns.east = { x: nX(60), z: 2, yaw: Math.PI / 2 };
   L.finalize();
   return L;
 }
