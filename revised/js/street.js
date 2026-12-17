@@ -7,6 +7,12 @@
 //   H      call your crew (Victor, Tyrus, Mike once recruited — hired muscle before that).
 //          They follow you and fight beside you in every gunfight.
 //   Salamanca corner crews deal on Central Avenue; clear them for their stash and fear.
+// In the city (Albuquerque, see city.js):
+//   Stolen cars sell at Del Norte Auto Salvage — Ramón's wanted list pays ×1.8, dents cost you.
+//   With the empire running, stop a stolen car at the Madrigal loading dock for a supply run
+//   to a drop across town (+product, money, no heat if nobody stops you).
+//   Heat while driving brings APD cruisers instead of foot patrols: outrun them, or get boxed in.
+//   In a fight with the police, a car close by is a getaway (E).
 // Everything feeds the empire's numbers (fear, reputation, heat, money). The story
 // still moves only through the ledger and the story objectives.
 import * as THREE from 'three';
@@ -16,10 +22,14 @@ import { createPistol } from './gunplay.js';
 import { fallYaw } from './combat.js';
 import { CRIME } from './sidejobs.js';
 import { sfx } from './sfx.js';
+import { createCar } from './kit.js';
+import { CITY, TRAFFIC_COLORS } from './city.js';
 
 const MAG = 8;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const usd = (n) => '$' + Math.round(n).toLocaleString('en-US');
+const fmt = (t) => `${Math.floor(Math.max(0, t) / 60)}:${String(Math.floor(Math.max(0, t) % 60)).padStart(2, '0')}`;
 const CREW_LOOK = { victor: 'victor', tyrus: 'tyrus', mike: 'mike', muscle: 'thug2' };
 const CREW_NAME = { victor: 'Victor', tyrus: 'Tyrus', mike: 'Mike', muscle: 'Madrigal muscle' };
 const FORMATION = [[-1.4, -1.6], [1.4, -1.6]];
@@ -45,6 +55,12 @@ export class Street {
     this.crew = [];            // { id, n }
     this.corner = null; this.cornerT = 45; this.cornerN = 0;
     this.shotHeatT = 0; this.drawHeatT = 0; this.gunT = 999;
+    this.wanted = [];          // Del Norte's wanted list: { color, style, text }
+    this.supply = null;        // Madrigal supply run: { car, drop, kilos, t }
+    this.supplyT = 0;          // cooldown between runs
+    this.pursuit = null;       // APD cruisers chasing the car
+    this.recycleT = 0;
+    this.driveHud = document.getElementById('drivehud');
     this.cross = document.getElementById('crosshair');
     this.hud = document.getElementById('ammo');
   }
@@ -214,9 +230,9 @@ export class Street {
     setTimeout(() => { n.char.pose.handsUp = 0; this.ow.flee(n, 9); }, 1300);
     this.consequence({ money: cash, fear: 1, rep: -1, ...(wit >= 2 ? { heat: 2 } : {}) }, 'Shook down a stranger', wit >= 3 ? 1 : 0);
   }
-  hijack(rec) {
+  hijack(rec, force = false) {
     const G = this.G, L = this.L, E = G.empire?.E;
-    const scared = this.armed || (E && E.fear >= 45);
+    const scared = force || this.armed || (E && E.fear >= 45);
     if (!scared) {
       rec.speed = 14; rec.p += 3;
       G.ui.toast('The driver locks the doors and floors it. Draw your gun (G) — or be feared enough (45+ Fear) — and they get out.', 'Car-jacking', true);
@@ -226,6 +242,8 @@ export class Street {
     if (i < 0) return;
     L.traffic.splice(i, 1);
     rec.L = L;
+    rec.dmg = 0;
+    rec.value = Math.round(rnd(1800, 4200) * (rec.style === 'suv' ? 1.3 : 1) / 100) * 100;
     this.cars.push(rec);
     this.respawns.push({ L, rec, t: 40 });
     // the driver gets out and runs
@@ -235,14 +253,217 @@ export class Street {
     const driver = new NPC(L.root, { look: randomLook(), x: dx, z: dz, lines: [pick(lines)], wander: 30 });
     driver.isPed = true; L.npcs.push(driver);
     this.ow.flee(driver, 10);
+    // what's in the glovebox now; the car itself is worth money at the chop shop
     const wit = this.witnesses(18) - 1;
-    const value = Math.round(rnd(1800, 4200) / 100) * 100;
-    if (wit <= 1) this.consequence({ money: value, fear: 1, heat: 1 }, 'Clean car-jacking — nobody saw');
-    else if (wit <= 4) this.consequence({ money: Math.round(value * 0.75), heat: 5, rep: -2 }, `Car-jacking — ${wit} people saw it`, 1);
-    else this.consequence({ money: Math.round(value * 0.5), heat: 9, rep: -4, fear: 2 }, `Car-jacking in front of ${wit} people`, 2);
+    const cash = Math.round(rnd(150, 600) / 10) * 10;
+    if (wit <= 1) this.consequence({ money: cash, fear: 1, heat: 1 }, 'Clean car-jacking — nobody saw');
+    else if (wit <= 4) this.consequence({ money: cash, heat: 5, rep: -2 }, `Car-jacking — ${wit} people saw it`, 1);
+    else this.consequence({ money: cash, heat: 9, rep: -4, fear: 2 }, `Car-jacking in front of ${wit} people`, 2);
     // old cars get towed
     while (this.cars.length > 3) { const old = this.cars.shift(); old.mesh.parent?.remove(old.mesh); }
     G.enterCar(rec);
+    const w = this.wantedMatch(rec);
+    if (L.city) {
+      if (w) G.ui.toast(`Del Norte Auto Salvage wants ${w.text}. Drive it to the chop shop in the south-east (orange on the map) for a big payout.`, 'On the list', true);
+      else if (!this.S.flag('tip:chop')) { G.setFlag('tip:chop'); G.ui.toast('Sell stolen cars at Del Norte Auto Salvage (south-east, orange on the map) — the cleaner the car, the better the price. M opens the city map.', 'Car-jacking'); }
+    }
+  }
+
+  // ------------------------------------------------ Del Norte Auto Salvage: the chop shop
+  carName(rec) { return `${rec.colorName || 'grey'} ${rec.style === 'suv' ? 'SUV' : 'sedan'}`; }
+  wantedMatch(rec) { return this.wanted.find((w) => w.color === rec.colorName && (!w.style || w.style === rec.style)); }
+  refreshWanted(L = this.L) {
+    const pool = (L.traffic || []).filter((c) => c.colorName);
+    let guard = 0;
+    while (this.wanted.length < 3 && pool.length && guard++ < 40) {
+      const c = pick(pool);
+      const any = Math.random() < 0.35;
+      const w = { color: c.colorName, style: any ? null : c.style };
+      if (this.wanted.some((o) => o.color === w.color && o.style === w.style)) continue;
+      if (this.lastSold && this.lastSold.color === w.color && this.lastSold.style === w.style) continue;
+      const art = /^[aeiou]/.test(w.color) ? 'an' : 'a';
+      w.text = any ? `any ${w.color} car` : `${art} ${w.color} ${w.style === 'suv' ? 'SUV' : 'sedan'}`;
+      this.wanted.push(w);
+    }
+  }
+  condition(rec) { return Math.max(0.35, 1 - (rec.dmg || 0) / 160); }
+  async chopTalk(T) {
+    this.refreshWanted();
+    await T.say('Ramón', 'Mr. Chicken. You need a car to disappear, you bring it here. No paperwork, no questions.');
+    await T.say('Ramón', `This week I have buyers for ${this.wanted.map((w) => w.text).join(', ')}. Bring me one of those and I pay almost double.`);
+    await T.say('Ramón', 'Everything else I still take — but bring it in one piece. Dents come off your price. And never bring me a car with cops on it.');
+  }
+  sell(rec) {
+    const G = this.G;
+    const w = this.wantedMatch(rec);
+    const cond = this.condition(rec);
+    const pay = Math.round(rec.value * cond * (w ? 1.8 : 1) / 50) * 50;
+    G.exitCar();
+    rec.mesh.parent?.remove(rec.mesh);
+    this.cars.splice(this.cars.indexOf(rec), 1);
+    if (this.supply?.car === rec) this.failSupply('You sold the car with Madrigal’s product still in the trunk. Ramón is very happy. Mike is not.');
+    if (w) { this.wanted.splice(this.wanted.indexOf(w), 1); this.lastSold = w; }
+    this.consequence({ money: pay, rep: w ? 2 : 1 }, `Del Norte bought the ${this.carName(rec)}${w ? ' — it was on the list' : ''}`);
+    G.ui.toast(`${usd(pay)} for the ${this.carName(rec)} (${Math.round(cond * 100)}% condition${w ? ', on the wanted list ×1.8' : ''}).`, 'Del Norte Auto Salvage');
+    sfx.objective();
+    this.refreshWanted();
+  }
+
+  // ------------------------------------------------ Madrigal supply runs (needs the empire)
+  supplyReady() {
+    const E = this.G.empire?.E;
+    return E && this.L.city && this.supplyT <= 0 && !this.supply && !this.pursuit;
+  }
+  startSupply(rec) {
+    const G = this.G, p = G.player.pos;
+    const far = CITY.drops.filter((d) => Math.hypot(d.x - p.x, d.z - p.z) > 150);
+    const drop = pick(far.length ? far : CITY.drops);
+    const dist = Math.hypot(drop.x - p.x, drop.z - p.z);
+    const kilos = 4 + Math.floor(Math.random() * 5);
+    this.supply = { car: rec, drop, kilos, t: Math.round(dist / 10 + 40) };
+    sfx.objective();
+    G.ui.toast(`Madrigal's men load ${kilos} kilos into the trunk. Deliver to ${drop.place} (green on the map) in ${fmt(this.supply.t)}. A stolen car keeps your trucks clean — but don't get stopped.`, 'Supply run', true);
+  }
+  deliverSupply() {
+    const G = this.G, s = this.supply;
+    this.supply = null; this.supplyT = 150;
+    const cond = this.condition(s.car);
+    const pay = Math.round((s.kilos * 1000 + rnd(500, 1500)) * (0.7 + 0.3 * cond) / 100) * 100;
+    this.consequence({ money: pay, product: s.kilos, rep: 1 }, `Supply run — ${s.kilos} kilos delivered to ${s.drop.place}`);
+    G.ui.toast(`${usd(pay)}, +${s.kilos} product. Nobody looked twice at a ${this.carName(s.car)}.`, 'Supply run delivered');
+    sfx.objective();
+  }
+  failSupply(msg, heat = 3) {
+    if (!this.supply) return;
+    this.supply = null; this.supplyT = 120;
+    this.consequence({ heat, rep: -1 }, 'Supply run lost');
+    this.G.ui.toast(msg, 'Supply run failed', true);
+  }
+  // where the green marker points
+  goal() {
+    if (this.supply) return this.supply.drop;
+    return null;
+  }
+
+  // ------------------------------------------------ APD pursuit (heat while you drive)
+  startPursuit() {
+    const G = this.G, L = this.L;
+    if (!L || L.interior || !G.driving) return false;
+    const first = !this.pursuit;
+    this.pursuit ||= { cops: [], lostT: 0, bustT: 0, L };
+    const want = Math.max(1, Math.min(3, this.ow.heat));
+    while (this.pursuit.cops.length < want) this.spawnCruiser();
+    if (first) G.ui.toast('APD cruisers are after you. Floor it (Shift), break line of sight and get far away — stop and they drag you out.', 'Pursuit!', true);
+    return true;
+  }
+  spawnCruiser() {
+    const G = this.G, L = this.L, p = G.player.pos;
+    let x = p.x, z = p.z;
+    for (let k = 0; k < 80; k++) {
+      const a = Math.random() * Math.PI * 2, r = rnd(50, 80);
+      const tx = p.x + Math.cos(a) * r, tz = p.z + Math.sin(a) * r;
+      if (L.isFree(tx, tz, 1.6)) { x = tx; z = tz; break; }
+    }
+    const mesh = createCar('#f2f2f2', 'police');
+    mesh.userData.dynamic = true;
+    const red = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.18, 0.3), new THREE.MeshBasicMaterial({ color: '#ff2020' }));
+    const blue = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.18, 0.3), new THREE.MeshBasicMaterial({ color: '#2060ff' }));
+    red.position.set(-0.3, 1.62, 0); blue.position.set(0.3, 1.62, 0);
+    mesh.add(red, blue);
+    mesh.position.set(x, 0, z);
+    L.root.add(mesh);
+    this.pursuit.cops.push({ mesh, pos: mesh.position, yaw: Math.atan2(p.x - x, p.z - z), speed: 6, stuckT: 0, red, blue });
+  }
+  endPursuit(lost) {
+    const P = this.pursuit;
+    if (!P) return;
+    for (const c of P.cops) c.mesh.parent?.remove(c.mesh);
+    this.pursuit = null;
+    const ow = this.ow;
+    if (lost) {
+      ow.heat = Math.max(0, ow.heat - 2); ow.heatT = 0; ow.renderHeat();
+      this.G.ui.toast('You lost them. Lie low — or keep driving.', 'Pursuit');
+      this.ow.addStat('fear');
+    }
+  }
+  updatePursuit(dt) {
+    const P = this.pursuit, G = this.G, L = this.L, p = G.player.pos;
+    if (P.L !== L || !this.S.present() || (G.mode !== 'play' && G.mode !== 'talk')) { this.endPursuit(false); return; }
+    this.ow.heatT = 0;
+    const ride = G.ride, pv = G.driving ? ride.speed : 0;
+    const vx = Math.sin(G.player.modelYaw) * pv, vz = Math.cos(G.player.modelYaw) * pv;
+    let nearest = Infinity;
+    const flash = Math.floor(performance.now() / 180) % 2;
+    for (const c of P.cops) {
+      c.red.visible = !!flash; c.blue.visible = !flash;
+      const tx = p.x + vx * 0.7, tz = p.z + vz * 0.7;
+      const dx = tx - c.pos.x, dz = tz - c.pos.z, d = Math.hypot(p.x - c.pos.x, p.z - c.pos.z);
+      nearest = Math.min(nearest, d);
+      const want = Math.atan2(dx, dz);
+      const turn = Math.atan2(Math.sin(want - c.yaw), Math.cos(want - c.yaw));
+      c.yaw += Math.max(-1, Math.min(1, turn)) * 2.0 * Math.min(1, 0.4 + c.speed / 8) * dt;
+      const top = d > 18 ? 19 : Math.max(4, Math.abs(pv) + 3);
+      c.speed += (top - c.speed) * Math.min(1, dt * (Math.abs(turn) > 1.2 ? 3 : 1));
+      if (Math.abs(turn) > 1.4) c.speed = Math.min(c.speed, 7);
+      const dist = c.speed * dt, n = Math.max(1, Math.ceil(dist / 0.3));
+      let lost = 0;
+      for (let i = 0; i < n; i++) {
+        const bx = c.pos.x + Math.sin(c.yaw) * dist / n, bz = c.pos.z + Math.cos(c.yaw) * dist / n;
+        c.pos.x = bx; c.pos.z = bz;
+        L.collide(c.pos, 1.15);
+        lost += Math.hypot(c.pos.x - bx, c.pos.z - bz);
+      }
+      c.stuckT = dist > 0.05 && lost > dist * 0.6 ? c.stuckT + dt : Math.max(0, c.stuckT - dt);
+      if (c.stuckT > 1.4) {   // wedged on a wall: another unit picks up the chase somewhere out of sight
+        c.stuckT = 0;
+        for (let k = 0; k < 60; k++) {
+          const a = Math.random() * Math.PI * 2, r = rnd(55, 85);
+          const x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
+          if (L.isFree(x, z, 1.6)) { c.pos.set(x, 0, z); c.yaw = Math.atan2(p.x - x, p.z - z); c.speed = 8; break; }
+        }
+      }
+      // bumping into Gus
+      if (d < 2.6 && d > 1e-4) {
+        const ux = (p.x - c.pos.x) / d, uz = (p.z - c.pos.z) / d;
+        p.x += ux * (2.6 - d) * 0.6; p.z += uz * (2.6 - d) * 0.6;
+        c.pos.x -= ux * (2.6 - d) * 0.4; c.pos.z -= uz * (2.6 - d) * 0.4;
+        if (G.driving && Math.abs(ride.speed) > 6) { G.shake = Math.max(G.shake, 0.3); sfx.thud(); ride.speed *= 0.7; if (G.drivingCar) G.drivingCar.dmg = (G.drivingCar.dmg || 0) + 6; }
+        c.speed *= 0.5;
+      }
+      c.mesh.rotation.y = c.yaw;
+    }
+    // boxed in: slow or on foot with a cruiser right there
+    const slow = !G.driving || Math.abs(pv) < 3;
+    P.bustT = nearest < 7 && slow ? P.bustT + dt : Math.max(0, P.bustT - dt);
+    if (P.bustT > 2.2) {
+      this.endPursuit(false);
+      if (this.supply) this.failSupply('APD found the product in the trunk.', 8);
+      if (G.driving) G.exitCar();
+      G.ui.toast('They boxed you in. Officers are out of the cruisers.', 'Busted!', true);
+      this.ow.heat = Math.max(2, this.ow.heat); this.ow.renderHeat();
+      this.ow.callPolice();
+      return;
+    }
+    // far enough away for long enough: they lose you
+    P.lostT = nearest > 95 ? P.lostT + dt : Math.max(0, P.lostT - dt * 2);
+    if (P.lostT > 6) this.endPursuit(true);
+  }
+
+  // ------------------------------------------------ the HUD line while driving / on a job
+  renderDrive() {
+    const G = this.G, el = this.driveHud;
+    if (!el) return;
+    const bits = [];
+    if (this.pursuit) bits.push(`<b class="hot">APD pursuit</b> ${this.pursuit.lostT > 0 ? `losing them… ${Math.ceil(6 - this.pursuit.lostT)}` : 'get far away'}`);
+    if (this.supply) bits.push(`<b>Supply run</b> → ${this.supply.drop.place} · ${fmt(this.supply.t)}`);
+    const car = G.drivingCar;
+    if (car) {
+      const w = this.wantedMatch(car);
+      bits.push(`${this.carName(car)} · ${Math.round(this.condition(car) * 100)}%${w ? ' · <b>wanted at Del Norte</b>' : ''}`);
+      if (this.supplyReady() && this.L.city && !this.supply) bits.push('<small>Stop at the Madrigal loading dock for a supply run</small>');
+    }
+    const html = bits.join('<br>');
+    if (html !== this.driveHtml) { this.driveHtml = html; el.innerHTML = html; el.classList.toggle('show', !!html); }
   }
 
   // ------------------------------------------------ crew
@@ -281,7 +502,7 @@ export class Street {
     if (this.cornerT > 0) return;
     const spot = this.ow.findSpot(L, 35, 70, 2.2) || this.ow.findSpot(L, 22, 90, 1.6);
     if (!spot) { this.cornerT = 5; return; }
-    this.cornerT = rnd(110, 170);
+    this.cornerT = L.city ? rnd(70, 120) : rnd(110, 170);
     const id = `corner${++this.cornerN}`;
     const thugs = [0, 1, 2].map((i) => { const a = i * 2.1 + 0.3; return { look: 'cartel', dx: Math.cos(a) * 1.8, dz: Math.sin(a) * 1.8, yaw: a }; });
     const d = this.ow.startStreetFight({
@@ -303,6 +524,13 @@ export class Street {
   }
   onEnter(L) {
     this.holster(true);
+    if (L.city && !L.chopNpc) {
+      L.chopNpc = true;
+      const C = CITY.chop;
+      L.storyNpcs.push({ id: 'chopRamon', name: 'Ramón — Del Norte Auto Salvage', look: 'thug2', x: C.contact.x, z: C.contact.z, yaw: 0, wander: 0,
+        when: (S) => S.present(), talkFn: (T) => this.chopTalk(T) });
+    }
+    if (L.city) this.refreshWanted(L);
     if (this.corner && this.corner.d.L !== L) this.corner = null;
     if (!this.S.present()) { this.dismiss(); return; }
     const p = this.G.player.pos;
@@ -313,6 +541,7 @@ export class Street {
     this.holster(true); this.dismiss();
     for (const c of this.cars) c.mesh.parent?.remove(c.mesh);
     this.cars = []; this.corner = null; this.cornerT = 45;
+    this.endPursuit(false); this.supply = null; this.supplyT = 0; this.wanted = [];
     for (const b of this.bodies) b.n.char.root.parent?.remove(b.n.char.root);
     this.bodies = [];
   }
@@ -367,10 +596,15 @@ export class Street {
       const r = this.respawns[k]; r.t -= dt;
       if (r.t <= 0 && r.L === L) {
         const s = r.rec;
-        L.addTraffic(s.mesh.userData.color || pick(['#3a4a5a', '#8a2a2a', '#d8d0c0', '#2a5a3a']), s.path, s.length, s.p + s.length / 2);
+        const [cname, color] = pick(TRAFFIC_COLORS);
+        L.addTraffic(color, s.path, s.length, s.p + s.length / 2, Math.random() < 0.3 ? 'suv' : 'sedan');
+        L.traffic[L.traffic.length - 1].colorName = cname;
         this.respawns.splice(k, 1);
       }
     }
+    if (this.pursuit) this.updatePursuit(dt);
+    if (L.city && (mode === 'play' || mode === 'talk')) this.cityTick(dt);
+    this.renderDrive();
     // drivers stop for someone at the door, and freeze for a gun
     for (const c of L.traffic || []) {
       const d = Math.hypot(c.pos.x - p.x, c.pos.z - p.z);
@@ -412,6 +646,35 @@ export class Street {
       n.char.root.rotation.y = n.yaw;
       n.char.update(dt, sp, false);
     });
+  }
+  cityTick(dt) {
+    const G = this.G, L = this.L, p = G.player.pos, car = G.drivingCar;
+    this.supplyT -= dt;
+    const stopped = car && Math.abs(G.ride.speed) < 1.5;
+    if (this.supply) {
+      this.supply.t -= dt;
+      if (this.supply.t <= 0) this.failSupply('Too slow. The buyer walked, and Madrigal wants to know why.');
+      else if (car === this.supply.car && stopped && Math.hypot(p.x - this.supply.drop.x, p.z - this.supply.drop.z) < 8) this.deliverSupply();
+    }
+    if (stopped && G.mode === 'play') {
+      const C = CITY.chop;
+      if (Math.hypot(p.x - C.bay.x, p.z - C.bay.z) < 7 && this.cars.includes(car)) {
+        if (this.pursuit || this.ow.police) { if (this.chopWarnT <= 0) { this.chopWarnT = 6; G.ui.toast('Ramón pulls the door down. "Not with cops on you, man."', 'Del Norte Auto Salvage', true); } }
+        else this.sell(car);
+      } else if (Math.hypot(p.x - CITY.dock.x, p.z - CITY.dock.z) < 7 && this.cars.includes(car) && this.supplyReady()) this.startSupply(car);
+    }
+    this.chopWarnT = (this.chopWarnT || 0) - dt;
+    // keep the streets around Gus busy: pedestrians far behind him reappear ahead
+    this.recycleT -= dt;
+    if (this.recycleT <= 0) {
+      this.recycleT = 0.4;
+      const n = L.npcs.find((q) => q.isPed && !(q.fleeT > 0) && Math.hypot(q.pos.x - p.x, q.pos.z - p.z) > 120);
+      const spot = n && this.ow.findSpot(L, 45, 100, 1);
+      if (spot) {
+        n.pos.set(spot[0], 0, spot[1]); n.home.copy(n.pos); n.state = 'idle'; n.timer = Math.random() * 2; n.robbed = false;
+        n.char.root.position.copy(n.pos);
+      }
+    }
   }
   respawnPed(L) {
     if (!L.pedCount) return;

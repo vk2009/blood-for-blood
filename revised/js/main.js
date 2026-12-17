@@ -25,6 +25,7 @@ import { createBike, SEAT_LIFT } from './bike.js';
 import { ECHO_EVENTS } from './maxthread.js';
 import { abortCook } from './cookgame.js';
 import { Street } from './street.js';
+import { CITY } from './city.js';
 
 // ---------------------------------------------------------------- renderer
 let MAX_DPR = Math.min(devicePixelRatio, 1.0);
@@ -392,6 +393,8 @@ G.startFight = (d) => startFight(d);
 G.enterCar = (c) => enterCar(c);
 Object.defineProperty(G, 'driving', { get: () => bike.on && !!bike.car });
 Object.defineProperty(G, 'drivingCar', { get: () => bike.car });
+G.ride = null;   // set once the bike exists (below)
+G.exitCar = () => { if (bike.car) setBike(false); };
 setHeroLook('emilio');
 
 // ---------------------------------------------------------------- locations
@@ -435,7 +438,8 @@ function enterLocation(id, spawn = 'default') {
   showLoc(id);
   populatePeds(loc);
   peds = loc.npcs;
-  const sp = typeof spawn === 'object' ? spawn : (loc.spawns[spawn] || loc.spawns.default);
+  let sp = typeof spawn === 'object' ? spawn : (loc.spawns[spawn] || loc.spawns.default);
+  if (typeof spawn === 'object' && !loc.isFree(sp.x, sp.z, 0.4)) sp = loc.spawns.default;   // e.g. a save from before the city grew
   player.pos.set(sp.x, 0, sp.z);
   player.vy = 0;
   player.yaw = player.modelYaw = sp.yaw ?? 0;
@@ -713,6 +717,7 @@ const WALK = 2.9, RUN = 6.2;
 // ---------------------------------------------------------------- motorbike
 // T gets on / off. Present day, outdoors, outside fights, races and chases only.
 const bike = { on: false, speed: 0, lean: 0, mesh: null, msgT: 0, car: null };
+G.ride = bike;
 // A stolen car (street.js) drives like the bike, only heavier and faster, with Gus inside.
 const RIDE = { bike: { top: 12, boost: 17, accel: 9, r: 0.45, steer: 2.1 }, car: { top: 15, boost: 23, accel: 8, r: 1.05, steer: 1.7 } };
 function bikeBlock() {
@@ -792,7 +797,7 @@ function rideBike(dt, canMove, mouseX = 0) {
     lost += Math.hypot(player.pos.x - bx, player.pos.z - bz);
   }
   if (Math.abs(dist) > 1e-4 && lost > Math.abs(dist) * 0.5) {          // ran into something
-    if (Math.abs(v) > 7) { G.shake = Math.max(G.shake, 0.25); sfx.thud(); }
+    if (Math.abs(v) > 7) { G.shake = Math.max(G.shake, 0.25); sfx.thud(); if (bike.car) bike.car.dmg = (bike.car.dmg || 0) + Math.abs(v); }
     v *= 0.25;
   }
   bike.speed = v;
@@ -1055,7 +1060,10 @@ function checkDangers() {
     if (state.flags['cleared:' + d.id] || (d.when && !d.when(S))) continue;
     const inside = player.pos.x > d.minX && player.pos.x < d.maxX && player.pos.z > d.minZ && player.pos.z < d.maxZ;
     if (!inside) { d.armed = true; continue; }
-    if (d.armed) { startFight(d); return; }
+    if (d.armed) {
+      if (bike.car && d === ow.police) { ow.endPolice(); street.startPursuit(); return; }   // in a car the cops chase the car
+      startFight(d); return;
+    }
   }
 }
 async function startFight(d) {
@@ -1080,6 +1088,22 @@ async function startFight(d) {
   brawl = new Brawl(G, empire.shapeFight(d), actors);
   ui.toast(`Click / F punch · R kick · hold Right-click / C block · Space dodge · E takedown when they're stunned${d.thugs.some((t) => t.weapon) ? ' — careful: a knife cuts through your block' : ''}`, 'Fight!', true);
 }
+// In a fight with the police, a car close by is a way out (then they chase the car).
+function getaway() {
+  if (!activeDanger || activeDanger !== ow.police || !S.present() || loc.interior) return;
+  const p = player.pos;
+  let car = null, own = false;
+  for (const c of street.cars) if (c.L === loc && Math.hypot(c.pos.x - p.x, c.pos.z - p.z) < 3.6) { car = c; own = true; }
+  if (!car) for (const c of loc.traffic) if (Math.hypot(c.pos.x - p.x, c.pos.z - p.z) < 3.8 && c.speed < 6) car = c;
+  if (!car) { if (getawayShown) { ui.prompt(null); getawayShown = false; } return; }
+  ui.prompt('<kbd>E</kbd> <b>Getaway — take the car</b>'); getawayShown = true;
+  if (!input.pressed('KeyE')) return;
+  getawayShown = false;
+  endFight('escape');
+  if (own) enterCar(car); else street.hijack(car, true);
+  street.startPursuit();
+}
+let getawayShown = false;
 function endFightCleanup() {
   if (brawl) brawl.dispose();
   brawl = null;
@@ -1206,9 +1230,48 @@ function objectiveTarget() {
   return door ? { x: door.x, z: door.z } : null;
 }
 
+function cityMarks() {
+  return [[CITY.chop.bay.x, CITY.chop.bay.z, '#ff9a3a'], [CITY.dock.x, CITY.dock.z, '#b88aff']];
+}
+// ---------------------------------------------------------------- the city map (M)
+const bigmap = document.getElementById('bigmap'), bigc = document.getElementById('bigmap-c');
+let bigOpen = false;
+function toggleBigMap(on = !bigOpen) {
+  if (on && (!loc || loc.interior)) return;
+  bigOpen = on;
+  bigmap.classList.toggle('show', on);
+}
+function drawBigMap() {
+  const k = Math.min(1100 / mmBase.width, 760 / mmBase.height);
+  const W = Math.round(mmBase.width * k), H = Math.round(mmBase.height * k);
+  if (bigc.width !== W || bigc.height !== H) { bigc.width = W; bigc.height = H; }
+  // north (+z) up: the image is flipped top to bottom
+  const c = bigc.getContext('2d'), s = mapInfo.s * k;
+  const X = (x) => (x - mapInfo.minX) * s, Z = (z) => H - (z - mapInfo.minZ) * s;
+  c.save(); c.translate(0, H); c.scale(1, -1); c.drawImage(mmBase, 0, 0, W, H); c.restore();
+  if (loc.city) {
+    c.font = '600 11px sans-serif'; c.fillStyle = 'rgba(255,255,255,0.75)'; c.textAlign = 'center';
+    for (const [x, name] of Object.entries(CITY.names.x)) { c.save(); c.translate(X(+x) - 9, Z(60)); c.rotate(-Math.PI / 2); c.fillText(name, 0, 0); c.restore(); }
+    for (const [z, name] of Object.entries(CITY.names.z)) c.fillText(name, X(-110), Z(+z) - 8);
+    c.fillText('Central Avenue · Route 66', X(-60), Z(0) - 10);
+    c.font = '700 12px sans-serif'; c.fillStyle = 'rgba(255,240,200,0.9)';
+    for (const zn of loc.zones.slice(0, 10)) if (zn.maxX - zn.minX < 80 && zn.name !== 'Navajo Trading Post') c.fillText(zn.name, X((zn.minX + zn.maxX) / 2), Z(zn.minZ < 0 ? zn.minZ - 10 : zn.maxZ + 6));
+  }
+  const dot = (x, z, r, col) => { c.fillStyle = col; c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.arc(X(x), Z(z), r, 0, Math.PI * 2); c.fill(); c.stroke(); };
+  if (loc.city) for (const [x, z, col] of cityMarks()) dot(x, z, 6, col);
+  const gt = street.goal(); if (gt) dot(gt.x, gt.z, 7, '#7ee08a');
+  const st = ow.sideTarget(); if (st) dot(st.x, st.z, 7, '#3aa0ff');
+  const t = objectiveTarget(); if (t) dot(t.x, t.z, 8, '#e8c46a');
+  for (const d of loc.dangers) if (!state.flags['cleared:' + d.id] && (!d.when || d.when(S))) { c.fillStyle = 'rgba(220,40,30,0.6)'; c.fillRect(X(d.minX), Z(d.maxZ), Math.max(4, (d.maxX - d.minX) * s), Math.max(4, (d.maxZ - d.minZ) * s)); }
+  // Gus
+  c.save(); c.translate(X(player.pos.x), Z(player.pos.z)); c.rotate(player.modelYaw);
+  c.fillStyle = '#ff5a36'; c.strokeStyle = '#fff'; c.lineWidth = 2;
+  c.beginPath(); c.moveTo(0, -11); c.lineTo(8, 9); c.lineTo(0, 4); c.lineTo(-8, 9); c.closePath(); c.fill(); c.stroke();
+  c.restore();
+}
 function drawMinimap() {
   const c = mmc, R = MMS / 2, s = mapInfo.s;
-  const zoom = loc.interior ? 0.55 : 1;
+  const zoom = loc.interior ? 0.55 : bike.on ? 0.5 : 1;
   c.clearRect(0, 0, MMS, MMS);
   c.save();
   c.beginPath(); c.arc(R, R, R, 0, Math.PI * 2); c.clip();
@@ -1237,6 +1300,7 @@ function drawMinimap() {
     c.beginPath(); c.arc(X(n.pos.x), Z(n.pos.z), 2 / zoom, 0, Math.PI * 2); c.fill();
   }
   ow.drawMap(c, X, Z, zoom);
+  if (loc.city) for (const [x, z, col] of cityMarks()) { c.fillStyle = col; c.strokeStyle = '#fff'; c.lineWidth = 1.5 / zoom; c.beginPath(); c.arc(X(x), Z(z), 5 / zoom, 0, Math.PI * 2); c.fill(); c.stroke(); }
   c.restore();
   // objective markers (clamped to the rim): gold for the story, blue for the side job
   const rim = (t, color) => {
@@ -1252,6 +1316,8 @@ function drawMinimap() {
   };
   const st = ow.sideTarget();
   if (st) rim(st, '#3aa0ff');
+  const gt = street.goal();
+  if (gt) rim(gt, '#7ee08a');
   const t = objectiveTarget();
   if (t) rim(t, '#e8c46a');
   // player arrow
@@ -1494,6 +1560,7 @@ function frame() {
       updatePlayer(dt, true);
       const r = brawl.update(dt);
       if (r) endFight(r);
+      else getaway();
     } else if (active && mode === 'talk') {
       updatePlayer(dt, false);
       updateGesture(dt);
@@ -1520,6 +1587,9 @@ function frame() {
     updatePlates();
     updateZone();
     drawMinimap();
+    if (input.pressed('KeyM') && (mode === 'play' || bigOpen)) toggleBigMap();
+    if (bigOpen && (mode !== 'play' || loc.interior)) toggleBigMap(false);
+    if (bigOpen) drawBigMap();
     updateWaypoint();
     updateSun(player.pos);
   }

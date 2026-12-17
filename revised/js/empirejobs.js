@@ -33,15 +33,15 @@ export const EMPIRE_JOBS = [
   {
     id: 'crewVictor', title: 'The Line Cook', blurb: 'Victor, your night cook, says men are hanging around the parking lot.', loc: 'abq',
     avail: EMPIRE, hideGiverWhileActive: false,
-    giver: { name: 'Victor', look: 'victorCook', x: -36, z: 7.6, yaw: Math.PI, wander: 0, when: (S, J) => EMPIRE(S) && !J.done },
+    giver: { name: 'Victor', look: 'victorCook', x: -136, z: 7.6, yaw: Math.PI, wander: 0, when: (S, J) => EMPIRE(S) && !J.done },
     steps: {
-      fight: fightStep('Deal with the men in the parking lot', { x: -44, z: 15 }, {
-        id: 'jxLot', name: 'Parking lot', at: [-46, 15], size: 7, speaker: 'Robber',
+      fight: fightStep('Deal with the men in the parking lot', { x: -144, z: 15 }, {
+        id: 'jxLot', name: 'Parking lot', at: [-146, 15], size: 7, speaker: 'Robber',
         thugs: [{ look: 'thug', dx: -2, dz: -2 }, { look: 'thug2', dx: 2, dz: -1, weapon: 'knife' }, { look: 'dealer', dx: 0, dz: 2.5 }],
         barks: ['Walk away, chicken man.', 'The cash box. Now.'], loseMsg: 'The robbers left you on the asphalt behind your own restaurant.',
       }, (J) => J.go('talk')),
-      talk: { text: 'Talk to Victor', target: { x: -36, z: 7.6 } },
-      idle: { text: 'Talk to Victor when you are ready', target: { x: -36, z: 7.6 } },
+      talk: { text: 'Talk to Victor', target: { x: -136, z: 7.6 } },
+      idle: { text: 'Talk to Victor when you are ready', target: { x: -136, z: 7.6 } },
     },
     async talk(T, G, S, J) {
       if (J.step === 'fight') { await T.say('Victor', 'By the cars, Mr. Fring. Three of them.'); return; }
@@ -65,17 +65,17 @@ export const EMPIRE_JOBS = [
   {
     id: 'crewTyrus', title: 'The Doorman', blurb: 'The bouncer at The Crossroads does not let "chicken men" in.', loc: 'abq',
     avail: EMPIRE, hideGiverWhileActive: false,
-    giver: { name: 'Tyrus', look: 'tyrus', x: 65, z: 9.6, yaw: Math.PI, wander: 0, when: (S, J) => EMPIRE(S) && !J.done && (!J.active || J.step === 'idle') },
+    giver: { name: 'Tyrus', look: 'tyrus', x: 221, z: 9.6, yaw: Math.PI, wander: 0, when: (S, J) => EMPIRE(S) && !J.done && (!J.active || J.step === 'idle') },
     steps: {
-      fight: fightStep('Beat Tyrus — watch for his haymaker (dodge with Space)', { x: 65, z: 4 }, {
-        id: 'jxTyrus', name: 'The Crossroads', at: [65, 4], size: 6, speaker: 'Tyrus',
+      fight: fightStep('Beat Tyrus — watch for his haymaker (dodge with Space)', { x: 221, z: 4 }, {
+        id: 'jxTyrus', name: 'The Crossroads', at: [221, 4], size: 6, speaker: 'Tyrus',
         thugs: [{ look: 'tyrus', dx: 0, dz: 0, boss: true, hp: 190, name: 'Tyrus' }],
         barks: ['All right, old man. One round.'], loseMsg: 'Tyrus picked you up off the sidewalk, put you in a cab and paid the driver.',
       }, (J) => J.go('talk')),
-      talk: { text: 'Talk to Tyrus', target: { x: 65, z: 4 } },
-      idle: { text: 'Talk to Tyrus when you are ready for round two', target: { x: 65, z: 9.6 } },
+      talk: { text: 'Talk to Tyrus', target: { x: 221, z: 4 } },
+      idle: { text: 'Talk to Tyrus when you are ready for round two', target: { x: 221, z: 9.6 } },
     },
-    npcs: [{ id: 'tyrusAfter', name: 'Tyrus', look: 'tyrus', x: 66.5, z: 4, yaw: -Math.PI / 2, wander: 0, when: (S, J) => J.active && J.step === 'talk' }],
+    npcs: [{ id: 'tyrusAfter', name: 'Tyrus', look: 'tyrus', x: 222.5, z: 4, yaw: -Math.PI / 2, wander: 0, when: (S, J) => J.active && J.step === 'talk' }],
     async talk(T, G, S, J) {
       if (J.step === 'talk') {
         await T.say('Tyrus', '*He wipes his lip and laughs.* Nobody puts me on the ground. Nobody.');
@@ -101,31 +101,31 @@ export const EMPIRE_JOBS = [
   {
     id: 'crewMike', title: 'Half Measures', blurb: 'An ex-cop doing security at the motel says one of your dealers talks to the DEA.', loc: 'abq',
     avail: EMPIRE, hideGiverWhileActive: false,
-    giver: { name: 'Mike Ehrmantraut', look: 'mike', x: 22, z: -9.5, yaw: Math.PI, wander: 0, when: (S, J) => EMPIRE(S) && !J.done },
+    giver: { name: 'Mike Ehrmantraut', look: 'mike', x: 52, z: -9.5, yaw: Math.PI, wander: 0, when: (S, J) => EMPIRE(S) && !J.done },
     npcs: [
-      { id: 'd1', name: 'Dealer — Spooge', look: 'dealer', x: 46, z: -9, yaw: -1, wander: 0, when: (S, J) => J.active && J.step === 'ask',
+      { id: 'd1', name: 'Dealer — Spooge', look: 'dealer', x: 202, z: -9, yaw: -1, wander: 0, when: (S, J) => J.active && J.step === 'ask',
         async talk(T, G, S, J) { if (J.data.d1) { await T.say('Spooge', 'I told you already, man.'); return; } await T.say('Spooge', 'Leon? Leon drives a new car. Nobody on this corner drives a new car.'); J.data.d1 = 1; clue(J); } },
-      { id: 'd2', name: 'Dealer — Wendy', look: 'oldWoman', x: 8, z: 8.4, yaw: Math.PI, wander: 0, when: (S, J) => J.active && J.step === 'ask',
+      { id: 'd2', name: 'Dealer — Wendy', look: 'oldWoman', x: 38, z: 8.4, yaw: Math.PI, wander: 0, when: (S, J) => J.active && J.step === 'ask',
         async talk(T, G, S, J) { if (J.data.d2) { await T.say('Wendy', 'Go away, honey.'); return; } await T.say('Wendy', 'Leon meets a man in a windbreaker by the arroyo. West end, past the gas station. Tuesdays.'); J.data.d2 = 1; clue(J); } },
-      { id: 'd3', name: 'Dealer — Leon', look: 'thug2', x: -66, z: 8.4, yaw: Math.PI, wander: 0.5, when: (S, J) => J.active && J.step === 'ask',
+      { id: 'd3', name: 'Dealer — Leon', look: 'thug2', x: -266, z: 8.4, yaw: Math.PI, wander: 0.5, when: (S, J) => J.active && J.step === 'ask',
         async talk(T, G, S, J) { if (J.data.d3) { await T.say('Leon', '…'); return; } await T.say('Leon', 'Mr. Fring! Everything is good. Real good. Nothing to worry about.'); await T.say('Gustavo', '(He is sweating. It is not that hot.)'); J.data.d3 = 1; clue(J); } },
     ],
     steps: {
       ask: { text: (J) => `Ask your street dealers who talks to the DEA (${['d1', 'd2', 'd3'].filter((k) => J.data[k]).length}/3)`,
-        target: (J) => [{ k: 'd1', x: 46, z: -9 }, { k: 'd2', x: 8, z: 8.4 }, { k: 'd3', x: -66, z: 8.4 }].find((d) => !J.data[d.k]) },
-      arroyo: { text: 'Catch Leon at the arroyo, west end of Central', target: { x: -88, z: -2 } },
+        target: (J) => [{ k: 'd1', x: 202, z: -9 }, { k: 'd2', x: 38, z: 8.4 }, { k: 'd3', x: -266, z: 8.4 }].find((d) => !J.data[d.k]) },
+      arroyo: { text: 'Catch Leon at the arroyo, west end of Central', target: { x: -313.4, z: -2 } },
       chase: { text: 'Catch Leon', retry: 'arroyo',
         enter(J) {
-          J.chase({ look: 'thug2', name: 'Leon', from: [-86, -4], speed: 5.4, path: [[-70, -12], [-40, -12], [-20, 6], [10, 6], [40, -6], [70, 5]],
+          J.chase({ look: 'thug2', name: 'Leon', from: [-302.9, -4], speed: 5.4, path: [[-270, -12], [-240, -12], [-120, 6], [40, 6], [70, -6], [226, 5]],
             onCatch: async () => { J.go('decide'); },
             onEscape: () => { J.go('arroyo'); J.G.ui.toast('Leon got away — he will be back at the arroyo.', 'Chase', true); } });
         },
       },
-      decide: { text: 'Decide what to do with Leon', target: { x: -60, z: 0 } },
-      back: { text: 'Go back to Mike at the motel', target: { x: 22, z: -9.5 } },
+      decide: { text: 'Decide what to do with Leon', target: { x: -243.3, z: 0 } },
+      back: { text: 'Go back to Mike at the motel', target: { x: 52, z: -9.5 } },
     },
-    triggers: [{ id: 'arroyo', event: 'jx:arroyo', minX: -95, maxX: -80, minZ: -12, maxZ: 8, when: (S, J) => J.active && J.step === 'arroyo' }],
-    uses: [{ x: -60, z: 0, r: 60, label: 'Deal with Leon', when: (S, J) => J.active && J.step === 'decide',
+    triggers: [{ id: 'arroyo', event: 'jx:arroyo', minX: -318.3, maxX: -303.3, minZ: -12, maxZ: 8, when: (S, J) => J.active && J.step === 'arroyo' }],
+    uses: [{ x: -243.3, z: 0, r: 60, label: 'Deal with Leon', when: (S, J) => J.active && J.step === 'decide',
       async fn(T, G, S, J) {
         await T.say('Leon', 'Please, Mr. Fring — they had my brother — I only told them about the corners, never about you, never—');
         const c = await T.choice(['Half measure: pay him off and send him away ($5,000)', 'Full measure: “Mike will take care of it.”', 'Give him to the Salamancas — let them owe you'], 'Leon');
@@ -156,11 +156,11 @@ export const EMPIRE_JOBS = [
   {
     id: 'crewGale', title: 'The Scholarship', blurb: 'A chemistry student at UNM is looking for funding.', loc: 'abq',
     avail: EMPIRE, hideGiverWhileActive: false,
-    giver: { name: 'Gale Boetticher', look: 'gale', x: -17, z: -13.6, yaw: Math.PI, wander: 0.5, when: (S, J) => EMPIRE(S) && !J.done },
+    giver: { name: 'Gale Boetticher', look: 'gale', x: -67, z: -13.6, yaw: Math.PI, wander: 0.5, when: (S, J) => EMPIRE(S) && !J.done },
     steps: {
-      lab: { text: 'Meet Gale at the Madrigal warehouse lab and cook a test batch', target: { x: -58, z: -12 } },
+      lab: { text: 'Meet Gale at the Madrigal warehouse lab and cook a test batch', target: { x: -258, z: -12 } },
     },
-    uses: [{ x: -58, z: -12, r: 2, label: 'Start the test cook with Gale', when: (S, J) => J.active && J.step === 'lab',
+    uses: [{ x: -258, z: -12, r: 2, label: 'Start the test cook with Gale', when: (S, J) => J.active && J.step === 'lab',
       async fn(T, G, S, J) {
         await T.say('Gale Boetticher', 'Okay! Okay. Reduction first. You want to watch the temperature like a hawk — a hawk that loves thermometers.');
         let score = 0;
@@ -199,19 +199,19 @@ export const EMPIRE_JOBS = [
   {
     id: 'crewSaul', title: 'Better Call', blurb: 'One of your dealers has been arrested. There is a lawyer on Central.', loc: 'abq',
     avail: EMPIRE, hideGiverWhileActive: false,
-    giver: { name: 'Saul Goodman', look: 'saul', x: 29, z: 9.6, yaw: Math.PI, wander: 0.4, when: (S, J) => EMPIRE(S) && !J.done },
+    giver: { name: 'Saul Goodman', look: 'saul', x: 59, z: 9.6, yaw: Math.PI, wander: 0.4, when: (S, J) => EMPIRE(S) && !J.done },
     steps: {
-      witness: { text: 'The only witness waits for the bus at the university — catch him before he testifies', target: { x: -6, z: -9 } },
+      witness: { text: 'The only witness waits for the bus at the university — catch him before he testifies', target: { x: -56, z: -9 } },
       chase: { text: 'Catch the witness', retry: 'witness',
         enter(J) {
-          J.chase({ look: 'student', name: 'the witness', from: [-20, -5], speed: 5.0, path: [[-34, 4], [-52, 5], [-70, 6], [-84, -4], [-60, -6], [-30, -6]],
+          J.chase({ look: 'student', name: 'the witness', from: [-70, -5], speed: 5.0, path: [[-134, 4], [-168.7, 5], [-270, 6], [-292.5, -4], [-260, -6], [-80, -6]],
             onCatch: () => J.go('persuade'), onEscape: () => { J.go('witness'); J.G.ui.toast('He got on the bus. He will be back tomorrow.', 'Chase', true); } });
         } },
-      persuade: { text: 'Persuade the witness', target: { x: -30, z: -2 } },
-      back: { text: 'Back to Saul’s office', target: { x: 29, z: 9.6 } },
+      persuade: { text: 'Persuade the witness', target: { x: -80, z: -2 } },
+      back: { text: 'Back to Saul’s office', target: { x: 59, z: 9.6 } },
     },
-    triggers: [{ id: 'busstop', event: 'jx:bus', minX: -12, maxX: 0, minZ: -14, maxZ: -6, when: (S, J) => J.active && J.step === 'witness' }],
-    uses: [{ x: -30, z: 0, r: 80, label: 'Talk to the witness', when: (S, J) => J.active && J.step === 'persuade',
+    triggers: [{ id: 'busstop', event: 'jx:bus', minX: -62, maxX: -50, minZ: -14, maxZ: -6, when: (S, J) => J.active && J.step === 'witness' }],
+    uses: [{ x: -130, z: 0, r: 80, label: 'Talk to the witness', when: (S, J) => J.active && J.step === 'persuade',
       async fn(T, G, S, J) {
         await T.say('Witness', 'I saw what I saw! The man had a bag and the cop took it!');
         const c = await T.choice(['"You saw a man drop a bag of laundry." ($3,000)', '"You have a sister in Las Cruces. Pretty house."', '"Testify, then. See what happens."'], 'The witness');
@@ -244,24 +244,24 @@ export const EMPIRE_JOBS = [
   {
     id: 'revTires', title: 'Llantera El Tío', blurb: 'The tire shop is Hector Salamanca’s laundry in Albuquerque. Take it apart.', loc: 'abq',
     avail: (S) => EMPIRE(S) && (S.flag('crew:tyrus') || (S.empire?.()?.fear ?? 0) >= 45), hideGiverWhileActive: false,
-    giver: { name: 'Tyrus', look: 'tyrus', x: -20, z: 7.4, yaw: Math.PI, wander: 0, when: (S, J) => (EMPIRE(S) && S.flag('crew:tyrus') && !J.done) || (J.active && J.step === 'idle') },
+    giver: { name: 'Tyrus', look: 'tyrus', x: -120, z: 7.4, yaw: Math.PI, wander: 0, when: (S, J) => (EMPIRE(S) && S.flag('crew:tyrus') && !J.done) || (J.active && J.step === 'idle') },
     steps: {
-      fight: fightStep('Raid Llantera El Tío — shoot the propane tanks to break their line', { x: 66, z: -14 }, {
-        id: 'jxTires', name: 'Llantera El Tío', at: [66, -14], size: 12, guns: true, speaker: 'Salamanca sicario',
+      fight: fightStep('Raid Llantera El Tío — shoot the propane tanks to break their line', { x: 222, z: -14 }, {
+        id: 'jxTires', name: 'Llantera El Tío', at: [222, -14], size: 12, guns: true, speaker: 'Salamanca sicario',
         thugs: [{ look: 'cartel', dx: -6, dz: -3 }, { look: 'cartel', dx: 6, dz: -4 }, { look: 'twin', dx: 0, dz: -6 }, { look: 'cartel', dx: 10, dz: 0 }],
         barks: ['¡Es el pollero! Tell El Tío!', 'You picked the wrong shop, chicken man.'], loseMsg: 'The tire shop was a fortress. They left you among the tires.',
         waves: [[{ look: 'cartel', dx: -14, dz: -8 }, { look: 'cartel', dx: 14, dz: -8 }, { look: 'twin', dx: 0, dz: -10 }]],
         waveMsg: 'More of them come out of the shop!',
       }, (J) => J.go('ledger')),
-      ledger: { text: 'Take the Salamanca ledger from the office', target: { x: 66, z: -18.4 },
+      ledger: { text: 'Take the Salamanca ledger from the office', target: { x: 222, z: -18.4 },
         enter(J) {
-          J.pickup({ id: 'salLedger', x: 66, z: -18.4, model: 'bag', label: 'Take the Salamanca ledger', async onTake(T) {
+          J.pickup({ id: 'salLedger', x: 222, z: -18.4, model: 'bag', label: 'Take the Salamanca ledger', async onTake(T) {
             J.G.give('salLedger');
             strike(J, { money: 30000, fear: 12, heat: 15 }, 'Llantera El Tío');
             J.complete('The first strike. Hector will hear about it.');
           } });
         } },
-      idle: { text: 'Talk to Tyrus when you are ready to hit the tire shop', target: { x: -20, z: 7.4 } },
+      idle: { text: 'Talk to Tyrus when you are ready to hit the tire shop', target: { x: -120, z: 7.4 } },
     },
     async talk(T, G, S, J) {
       if (J.step === 'idle') { const c = await T.choice(['"Now."', '"Not yet."'], 'Tyrus'); if (c === 0) J.go('fight'); return; }
@@ -278,22 +278,22 @@ export const EMPIRE_JOBS = [
   {
     id: 'revHighway', title: 'The Shipment', blurb: 'A Salamanca courier drives cartel money down Central every Thursday.', loc: 'abq',
     avail: (S) => EMPIRE(S) && S.flag('crew:mike'), hideGiverWhileActive: false,
-    giver: { name: 'Mike Ehrmantraut', look: 'mike', x: -46, z: -8.8, yaw: Math.PI, wander: 0, when: (S, J) => (EMPIRE(S) && S.flag('crew:mike') && !J.done) },
+    giver: { name: 'Mike Ehrmantraut', look: 'mike', x: -246, z: -8.8, yaw: Math.PI, wander: 0, when: (S, J) => (EMPIRE(S) && S.flag('crew:mike') && !J.done) },
     steps: {
-      wait: { text: 'Wait for the Salamanca courier at the west end of Central', target: { x: -86, z: 2 } },
+      wait: { text: 'Wait for the Salamanca courier at the west end of Central', target: { x: -302.9, z: 2 } },
       chase: { text: 'Catch the courier before he reaches the tire shop', retry: 'wait',
         enter(J) {
-          J.chase({ look: 'cartel', name: 'the courier', from: [-84, 4], speed: 5.8, path: [[-60, 4], [-30, 5], [0, 5], [30, 5], [60, -4], [66, -12]],
+          J.chase({ look: 'cartel', name: 'the courier', from: [-292.5, 4], speed: 5.8, path: [[-243.3, 4], [-130, 5], [30, 5], [60, 5], [216, -4], [222, -12]],
             onCatch: () => J.go('escort'), onEscape: () => { J.go('wait'); J.G.ui.toast('The courier made it to the tire shop. Next Thursday.', 'Chase', true); } });
         } },
-      escort: fightStep('His escorts are coming — take them down', { x: 30, z: 0 }, {
-        id: 'jxEscort', name: 'Central Avenue', at: [20, 0], size: 16, guns: true, speaker: 'Escort',
+      escort: fightStep('His escorts are coming — take them down', { x: 60, z: 0 }, {
+        id: 'jxEscort', name: 'Central Avenue', at: [50, 0], size: 16, guns: true, speaker: 'Escort',
         thugs: [{ look: 'cartel', dx: 10, dz: -3 }, { look: 'cartel', dx: 12, dz: 3 }, { look: 'twin', dx: 14, dz: 0 }],
         barks: ['¡Suelta el maletín!', 'Drop the case and walk, old man.'], loseMsg: 'The courier’s escorts brought you down in the middle of Central Avenue.',
       }, (J) => { strike(J, { money: 50000, heat: 18, fear: 6 }, 'The Salamanca shipment'); J.complete('The cartel’s money is in your safe now.'); }),
-      idle: { text: 'Talk to Mike when you are ready', target: { x: -46, z: -8.8 } },
+      idle: { text: 'Talk to Mike when you are ready', target: { x: -246, z: -8.8 } },
     },
-    triggers: [{ id: 'courier', event: 'jx:courier', minX: -95, maxX: -78, minZ: -8, maxZ: 10, when: (S, J) => J.active && J.step === 'wait' }],
+    triggers: [{ id: 'courier', event: 'jx:courier', minX: -314, maxX: -297, minZ: -8, maxZ: 10, when: (S, J) => J.active && J.step === 'wait' }],
     async talk(T, G, S, J) {
       if (J.step === 'idle') { const c = await T.choice(['"Go."', '"Not yet."'], 'Mike Ehrmantraut'); if (c === 0) J.go('wait'); return; }
       if (J.active) { await T.say('Mike Ehrmantraut', 'West end. He comes in on 66.'); return; }
@@ -307,17 +307,17 @@ export const EMPIRE_JOBS = [
   {
     id: 'revRogelio', title: 'The Man Who Held Me Down', blurb: 'One of the men who held you at the pool drinks at The Crossroads.', loc: 'abq',
     avail: (S) => EMPIRE(S) && (S.empire?.()?.revenge ?? 0) >= 2, hideGiverWhileActive: false,
-    giver: { name: 'Victor', look: 'victorCook', x: -24, z: 7.6, yaw: Math.PI, wander: 0, when: (S, J) => EMPIRE(S) && (S.empire?.()?.revenge ?? 0) >= 2 && !J.done && S.flag('crew:victor') },
+    giver: { name: 'Victor', look: 'victorCook', x: -124, z: 7.6, yaw: Math.PI, wander: 0, when: (S, J) => EMPIRE(S) && (S.empire?.()?.revenge ?? 0) >= 2 && !J.done && S.flag('crew:victor') },
     steps: {
-      fight: fightStep('Rogelio Salamanca — the man who held you down at the pool', { x: 66, z: 2 }, {
-        id: 'jxRogelio', name: 'The Crossroads', at: [66, 2], size: 8, speaker: 'Rogelio Salamanca',
+      fight: fightStep('Rogelio Salamanca — the man who held you down at the pool', { x: 222, z: 2 }, {
+        id: 'jxRogelio', name: 'The Crossroads', at: [222, 2], size: 8, speaker: 'Rogelio Salamanca',
         thugs: [{ look: 'cartel', dx: 0, dz: 1, boss: true, hp: 240, name: 'Rogelio Salamanca' }, { look: 'twin', dx: -3, dz: -1 }, { look: 'cartel', dx: 3, dz: -1.5, weapon: 'knife' }],
         barks: ['*He recognises you.* …The chileno. From the pool.', 'I held you down while your friend died, pollero. I would do it again.'], loseMsg: 'Rogelio Salamanca held you down one more time.',
       }, (J) => J.go('end')),
-      end: { text: 'Decide what happens to Rogelio', target: { x: 66, z: 2 } },
-      idle: { text: 'Talk to Victor when you are ready', target: { x: -24, z: 7.6 } },
+      end: { text: 'Decide what happens to Rogelio', target: { x: 222, z: 2 } },
+      idle: { text: 'Talk to Victor when you are ready', target: { x: -124, z: 7.6 } },
     },
-    uses: [{ x: 66, z: 2, r: 30, label: 'Rogelio Salamanca', when: (S, J) => J.active && J.step === 'end',
+    uses: [{ x: 222, z: 2, r: 30, label: 'Rogelio Salamanca', when: (S, J) => J.active && J.step === 'end',
       async fn(T, G, S, J) {
         await T.say('Rogelio Salamanca', '*on his knees in the gravel* Hector will — Hector will—');
         await T.say('Gustavo', 'Look at me.');
@@ -340,13 +340,13 @@ export const EMPIRE_JOBS = [
   // ================================================================ crises (started by the ledger)
   {
     id: 'crisisRaid', title: 'DEA Raid', blurb: 'The DEA has a warrant for the Madrigal warehouse.', loc: 'abq', avail: () => false,
-    giver: { name: 'Victor', look: 'victorCook', x: -90, z: -50, when: () => false },
+    giver: { name: 'Victor', look: 'victorCook', x: -323.8, z: -50, when: () => false },
     steps: {
-      go: { text: 'DEA raid! Get to the Madrigal warehouse before they do', target: { x: -58, z: -10 } },
+      go: { text: 'DEA raid! Get to the Madrigal warehouse before they do', target: { x: -258, z: -10 } },
       move: { text: 'Load the product into the van before the DEA arrives', retry: 'go',
         enter(J) {
           J.run({ label: 'DEA raid', time: 50, radius: 1.8,
-            points: [[-64, -11], [-44, -10], [-52, -11], [-44, -10], [-60, -12], [-44, -10]],
+            points: [[-264, -11], [-244, -10], [-252, -11], [-244, -10], [-260, -12], [-244, -10]],
             onWin: () => {
               const G = J.G;
               G.addPesos(-Math.round(G.pesos * 0.15), 'Lawyers and lost product');
@@ -363,20 +363,20 @@ export const EMPIRE_JOBS = [
             } });
         } },
     },
-    triggers: [{ id: 'raidArrive', event: 'jx:raid', minX: -72, maxX: -44, minZ: -14, maxZ: -6, when: (S, J) => J.active && J.step === 'go' }],
+    triggers: [{ id: 'raidArrive', event: 'jx:raid', minX: -272, maxX: -244, minZ: -14, maxZ: -6, when: (S, J) => J.active && J.step === 'go' }],
     onEvent(e, J) { if (e === 'jx:raid' && J.step === 'go') J.go('move'); },
     async talk() {},
   },
   {
     id: 'crisisMutiny', title: 'Mutiny', blurb: 'Your own street crews have turned.', loc: 'abq', avail: () => false,
-    giver: { name: 'Victor', look: 'victorCook', x: -90, z: -50, when: () => false },
+    giver: { name: 'Victor', look: 'victorCook', x: -323.8, z: -50, when: () => false },
     steps: {
-      go: fightStep('Your own dealers are waiting behind Los Pollos — armed. Take back control', { x: -40, z: 22 }, {
-        id: 'jxMutiny', name: 'Behind Los Pollos', at: [-38, 24], size: 9, guns: true, speaker: 'Your dealers',
+      go: fightStep('Your own dealers are waiting behind Los Pollos — armed. Take back control', { x: -140, z: 22 }, {
+        id: 'jxMutiny', name: 'Behind Los Pollos', at: [-138, 24], size: 9, guns: true, speaker: 'Your dealers',
         thugs: [{ look: 'dealer', dx: -3, dz: 0 }, { look: 'thug', dx: 3, dz: 1 }, { look: 'thug2', dx: 0, dz: 3 }, { look: 'dealer', dx: 5, dz: -2 }],
         barks: ['We work for ourselves now, Fring.', 'Nobody is scared of the chicken man any more.'], loseMsg: 'Your own men shot you behind your own restaurant.',
       }, (J) => { J.G.empire.apply({ fear: 25, rep: 6 }, 'Control restored'); J.G.empire.endCrisis(); J.complete('Nobody will try that again.'); }),
-      idle: { text: 'Your dealers are still waiting behind Los Pollos', target: { x: -40, z: 22 },
+      idle: { text: 'Your dealers are still waiting behind Los Pollos', target: { x: -140, z: 22 },
         enter(J) { J.G.empire.add('fear', -6, 'You walked away'); J.go('go'); } },
     },
     async talk() {},

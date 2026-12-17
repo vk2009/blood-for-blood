@@ -379,3 +379,15 @@ body.echo-flash #game canvas { filter: sepia(0.75) brightness(1.08) contrast(0.9
 .credits { margin-top: 22px; font: 500 14px/1.4 Georgia, 'Times New Roman', serif; letter-spacing: 1px; color: rgba(255, 236, 200, .75); }
 .credits small { display: block; font: 700 10px/1 sans-serif; letter-spacing: 3px; text-transform: uppercase; opacity: .6; margin-bottom: 6px; }
 #ending .credits { margin: 18px 0 8px; font-size: 18px; }
+
+/* ---- city driving HUD and the city map */
+#drivehud { position: absolute; right: 22px; top: 76px; display: none; max-width: 320px; padding: 7px 14px; background: rgba(0,0,0,0.62); border-radius: 4px; font: 600 13px/1.5 var(--body, sans-serif); text-align: right; color: #f2ead8; pointer-events: none; }
+#drivehud.show { display: block; }
+#drivehud b { color: #e8c46a; }
+#drivehud b.hot { color: #ff6a5a; }
+#drivehud small { opacity: 0.7; }
+#bigmap { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column; background: rgba(8,8,10,0.78); z-index: 40; pointer-events: none; }
+#bigmap.show { display: flex; }
+#bigmap canvas { max-width: 92vw; max-height: 82vh; border: 2px solid rgba(255,255,255,0.25); border-radius: 6px; box-shadow: 0 10px 40px rgba(0,0,0,0.6); }
+#bigmap .bm-key { margin-top: 10px; font: 600 12px/1 var(--body, sans-serif); color: #e8e0cc; letter-spacing: 0.5px; }
+#bigmap .bm-key i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 4px 0 12px; vertical-align: -1px; }

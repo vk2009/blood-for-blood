@@ -122,7 +122,7 @@ export const SCENES2 = {
   async abqArrive(d, G) {
     await d.card('Chapter I · Empire', 'Albuquerque, New Mexico — 1990.', 4);
     d.set('abq');
-    d.cam([-60, 14, 40], [-28, 3, 14], { to: [-44, 6, 22], lookTo: [-28, 4, 16], dur: 8 });
+    d.cam([-160, 16, -34], [-128, 3, 14], { to: [-142, 6, -14], lookTo: [-128, 3.5, 16], dur: 8 });
     await d.fadeIn(0.8);
     await sleep(d, 2.4);
     await d.say('', '*One restaurant on Central Avenue. Twelve tables. A sign with two brothers on it.*');
@@ -764,20 +764,20 @@ export const BEATS2 = [
   { id: 'catalyst', type: 'scene', chapter: CH_IV, play: SCENES2.catalyst },
   { id: 'cousinsClues', type: 'goal', chapter: CH_IV, look: 'emilioCivil', loc: 'abq', spawn: 'pollos', banner: true,
     text: (S) => `The Salamanca twins are hunting Walter. Find out where they will strike — ask around Central (${['saul', 'clerk', 'dealer'].filter((k) => S.flag('clue:' + k)).length}/3)`,
-    target: (S) => [{ k: 'saul', x: 29, z: 9.6 }, { k: 'clerk', x: 18, z: -13.2 }, { k: 'dealer', x: 58, z: -10 }].map((c) => ({ loc: 'abq', ...c })).find((c) => !S.flag('clue:' + c.k)),
+    target: (S) => [{ k: 'saul', x: 59, z: 9.6 }, { k: 'clerk', x: 48, z: -13.2 }, { k: 'dealer', x: 214, z: -10 }].map((c) => ({ loc: 'abq', ...c })).find((c) => !S.flag('clue:' + c.k)),
     done: (e, S) => e === 'clue' && ['saul', 'clerk', 'dealer'].every((k) => S.flag('clue:' + k)) },
   { id: 'cousinsPlan', type: 'goal', chapter: CH_IV, look: 'emilioCivil', loc: 'abq', spawn: 'keep',
     text: 'Talk to Mike in your office: decide how to deal with the twins', target: { loc: 'pollosABQ', x: 4.2, z: -2.4 }, done: (e) => e === 'twins:plan' },
   { id: 'cousinsFight', type: 'goal', chapter: CH_IV, look: 'emilioCivil', loc: 'abq', spawn: 'pollos',
     text: (S) => (S.flag('twins:dea') ? 'One twin escaped the DEA — finish him in the Desert Sands lot. When the axe goes up, dodge (Space)' : 'The Salamanca twins wait in the Desert Sands lot. When the axe goes up, dodge (Space)'),
-    target: { loc: 'abq', x: 23, z: -9 }, done: (e) => e === 'won:twins2' || e === 'won:twins1' },
+    target: { loc: 'abq', x: 53, z: -9 }, done: (e) => e === 'won:twins2' || e === 'won:twins1' },
   { id: 'bolsaIntel', type: 'scene', chapter: CH_IV, play: SCENES2.bolsaIntel },
   { id: 'bolsaHit', type: 'goal', chapter: CH_IV, look: 'emilioCivil', mood: 'night', loc: 'juarez', spawn: 'gate', banner: true,
     text: 'Juan Bolsa — get through his bodyguards and finish him by the villa. Shoot when he reloads', target: { loc: 'juarez', x: 0, z: -16 }, done: (e) => e === 'won:bolsaVilla' },
   { id: 'bolsaEnd', type: 'scene', chapter: CH_IV, play: SCENES2.bolsaEnd, inPlace: true },
   { id: 'galeDies', type: 'scene', chapter: CH_IV, play: SCENES2.galeDies },
   { id: 'ambushVictor', type: 'goal', chapter: CH_IV, look: 'emilioCivil', loc: 'abq', spawn: 'pollos', banner: true,
-    text: 'Eladio’s sicarios hit the Los Pollos truck at the east end of Central. Get to Victor', target: { loc: 'abq', x: 82, z: 0 }, done: (e) => e === 'won:truckAmbush' },
+    text: 'Eladio’s sicarios hit the Los Pollos truck at the east end of Central. Get to Victor', target: { loc: 'abq', x: 242, z: 0 }, done: (e) => e === 'won:truckAmbush' },
   { id: 'victorDies', type: 'scene', chapter: CH_IV, play: SCENES2.victorDies, inPlace: true },
   { id: 'fireWalter', type: 'scene', chapter: CH_IV, play: SCENES2.fireWalter },
   { id: 'mexico2', type: 'scene', chapter: CH_IV, play: SCENES2.mexico2 },

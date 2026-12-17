@@ -414,7 +414,7 @@ export const CRIME = {
     kinds: [{ name: 'Street robbery' }, { name: 'Shop robbery', alert: 'Glass breaking — someone is robbing a shopkeeper.' }],
   },
   abq: {
-    interval: [70, 120], police: true, knife: 0.4, thugLooks: ['thug', 'thug2', 'dealer'], reward: [200, 600],
+    interval: [45, 80], police: true, knife: 0.4, thugLooks: ['thug', 'thug2', 'dealer'], reward: [200, 600],
     policeLook: 'apd', policeName: 'APD!', policeBarks: ['Albuquerque Police! Get on the ground!', 'Hands where I can see them!'],
     when: (S) => S.empireOpen(),
     barks: ['Mind your business, chicken man.', 'Keep walking, old man.'],

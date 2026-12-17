@@ -317,8 +317,31 @@ export class Loc {
     this.colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
   }
 
+  // Colliders near a point: a grid once the location is finalized (cities have
+  // a thousand boxes), plus anything added afterwards.
+  near(x, z, r) {
+    if (!this.grid) return this.colliders;
+    const G = 16, out = [], seen = new Set();
+    for (let i = Math.floor((x - r) / G); i <= Math.floor((x + r) / G); i++) for (let j = Math.floor((z - r) / G); j <= Math.floor((z + r) / G); j++) {
+      for (const b of this.grid.get(i * 4096 + j) || []) if (!seen.has(b)) { seen.add(b); out.push(b); }
+    }
+    for (let k = this.gridN; k < this.colliders.length; k++) out.push(this.colliders[k]);
+    return out;
+  }
+  buildGrid() {
+    if (this.colliders.length < 200) return;
+    const G = 16;
+    this.grid = new Map();
+    for (const b of this.colliders) for (let i = Math.floor(b.minX / G); i <= Math.floor(b.maxX / G); i++) for (let j = Math.floor(b.minZ / G); j <= Math.floor(b.maxZ / G); j++) {
+      const k = i * 4096 + j;
+      if (!this.grid.has(k)) this.grid.set(k, []);
+      this.grid.get(k).push(b);
+    }
+    this.gridN = this.colliders.length;
+  }
+
   collide(pos, r) {
-    for (const b of this.colliders) {
+    for (const b of this.near(pos.x, pos.z, r + 1)) {
       const cx = Math.max(b.minX, Math.min(pos.x, b.maxX));
       const cz = Math.max(b.minZ, Math.min(pos.z, b.maxZ));
       const dx = pos.x - cx, dz = pos.z - cz;
@@ -343,7 +366,7 @@ export class Loc {
   isFree(x, z, r) {
     const B = this.bounds;
     if (x < B.minX + r + 0.5 || x > B.maxX - r - 0.5 || z < B.minZ + r + 0.5 || z > B.maxZ - r - 0.5) return false;
-    for (const b of this.colliders) {
+    for (const b of this.near(x, z, r + 1)) {
       if (x > b.minX - r && x < b.maxX + r && z > b.minZ - r && z < b.maxZ + r) return false;
     }
     return true;
@@ -361,7 +384,7 @@ export class Loc {
     contactShadow(car, 0, 0, 1.6, 4.0, 0, 0.9);
     car.userData.dynamic = true;
     this.root.add(car);
-    this.traffic.push({ mesh: car, path, length, p: start, speed: 0, heading: new THREE.Vector3(1, 0, 0), pos: car.position });
+    this.traffic.push({ mesh: car, path, length, p: start, speed: 0, heading: new THREE.Vector3(1, 0, 0), pos: car.position, color, style, waitT: 0, ghostT: 0 });
   }
 
   updateTraffic(dt, agents) {
@@ -370,15 +393,20 @@ export class Loc {
       const [x, z, hx, hz] = car.path(((car.p % car.length) + car.length) % car.length);
       car.heading.set(hx, 0, hz);
       car.pos.set(x, 0, z);
-      let blocked = false;
+      let blocked = false, byCar = false;
       const check = (ax, az, range) => {
         tmp.set(ax - x, 0, az - z);
         const along = tmp.dot(car.heading);
         const lat = Math.abs(tmp.x * car.heading.z - tmp.z * car.heading.x);
-        if (along > 0.5 && along < range && lat < 1.9) blocked = true;
+        if (along > 0.5 && along < range && lat < 1.9) { blocked = true; return true; }
+        return false;
       };
       for (const a of agents) check(a.x, a.z, 8);
-      for (const o of this.traffic) if (o !== car) check(o.pos.x, o.pos.z, 10);
+      car.ghostT -= dt;
+      if (!blocked && car.ghostT <= 0) for (const o of this.traffic) if (o !== car && check(o.pos.x, o.pos.z, 10)) { byCar = true; break; }
+      // two cars nose to nose at a crossing: after a moment one drives through
+      car.waitT = byCar ? car.waitT + dt : 0;
+      if (car.waitT > 2.5) { car.ghostT = 2; car.waitT = 0; }
       const target = blocked || car.held ? 0 : 11;   // held: someone is at the door (street.js)
       car.speed += (target - car.speed) * Math.min(1, dt * (blocked || car.held ? 6 : 1.2));
       car.p += car.speed * dt;
@@ -404,6 +432,7 @@ export class Loc {
     for (const o of this.occluders) o.traverse((m) => { if (m.isMesh) flatOcc.push(m); });
     this.occluders = flatOcc;
     mergeStatic(this.root);
+    this.buildGrid();
   }
 }
 
